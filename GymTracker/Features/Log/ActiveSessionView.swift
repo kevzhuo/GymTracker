@@ -295,10 +295,12 @@ struct ActiveSessionView: View {
     private func deleteSet(_ set: ExerciseSet, from exercise: Exercise) {
         Haptics.impact(.light)
         let reps = set.reps, weight = set.weight, order = set.order
+        let seconds = set.seconds, wasDone = set.isDone
         withAnimation { context.delete(set) }
         try? context.save()
         undo = UndoToast(message: "Set deleted") {
-            let restored = ExerciseSet(reps: reps, weight: weight, order: order, exercise: exercise)
+            let restored = ExerciseSet(reps: reps, weight: weight, order: order,
+                                       seconds: seconds, isDone: wasDone, exercise: exercise)
             context.insert(restored)
             exercise.sets.append(restored)
             try? context.save()

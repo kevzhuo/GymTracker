@@ -5,10 +5,19 @@ import SwiftData
 /// can be rebuilt if the user taps Undo. Holds primitives plus a reference to
 /// the (still-living) category.
 struct WorkoutSnapshot {
+    struct SetSnapshot {
+        let reps: Int
+        let weight: Double
+        let order: Int
+        let seconds: Int
+        let isDone: Bool
+    }
+
     struct ExerciseSnapshot {
         let name: String
         let order: Int
-        let sets: [(reps: Int, weight: Double, order: Int)]
+        let kind: ExerciseKind
+        let sets: [SetSnapshot]
     }
 
     let date: Date
@@ -26,21 +35,30 @@ struct WorkoutSnapshot {
                 ExerciseSnapshot(
                     name: ex.name,
                     order: ex.order,
-                    sets: ex.sortedSets.map { ($0.reps, $0.weight, $0.order) }
+                    kind: ex.kind,
+                    sets: ex.sortedSets.map {
+                        SetSnapshot(reps: $0.reps, weight: $0.weight, order: $0.order,
+                                    seconds: $0.seconds, isDone: $0.isDone)
+                    }
                 )
             }
     }
 
     /// Reconstruct the workout as a new object graph in the given context.
+    ///
+    /// Restores a *finished* workout with *completed* sets: undoing a deletion
+    /// has to put the workout back in History, not resurrect it as an
+    /// in-progress session in the Home banner.
     func restore(into context: ModelContext) {
-        let workout = Workout(date: date, notes: notes, category: category)
+        let workout = Workout(date: date, notes: notes, isFinished: true, category: category)
         context.insert(workout)
         for ex in exercises {
-            let newEx = Exercise(name: ex.name, order: ex.order, workout: workout)
+            let newEx = Exercise(name: ex.name, order: ex.order, kind: ex.kind, workout: workout)
             context.insert(newEx)
             workout.exercises.append(newEx)
             for s in ex.sets {
-                let newSet = ExerciseSet(reps: s.reps, weight: s.weight, order: s.order, exercise: newEx)
+                let newSet = ExerciseSet(reps: s.reps, weight: s.weight, order: s.order,
+                                         seconds: s.seconds, isDone: s.isDone, exercise: newEx)
                 context.insert(newSet)
                 newEx.sets.append(newSet)
             }

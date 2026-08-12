@@ -6,6 +6,7 @@ struct WorkoutDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var workout: Workout
     @AppStorage("weightUnit") private var unit: WeightUnit = .lb
+    @AppStorage("bodyWeightLb") private var bodyWeightLb: Double = 0
     @State private var showingDeleteConfirm = false
     @State private var showingTemplateEditor = false
     @State private var showingEdit = false
@@ -122,10 +123,19 @@ struct WorkoutDetailView: View {
     }
 
     private var stats: some View {
-        HStack(spacing: 12) {
-            StatTile(title: "Exercises", value: "\(workout.exercises.count)", icon: "list.bullet")
-            StatTile(title: "Sets", value: "\(workout.totalSets)", icon: "rectangle.stack")
-            StatTile(title: "Volume", value: unit.formatted(workout.totalVolume), icon: "scalemass")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                StatTile(title: "Exercises", value: "\(workout.exercises.count)", icon: "list.bullet")
+                StatTile(title: "Sets", value: "\(workout.totalSets)", icon: "rectangle.stack")
+                StatTile(title: "Volume",
+                         value: unit.formatted(workout.totalVolume(bodyWeight: bodyWeightLb)),
+                         icon: "scalemass")
+            }
+            if workout.includesUncountedBodyweight(bodyWeight: bodyWeightLb) {
+                Text("Set your body weight in Settings to count bodyweight exercises toward volume.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+            }
         }
     }
 

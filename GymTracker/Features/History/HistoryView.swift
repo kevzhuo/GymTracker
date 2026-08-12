@@ -136,14 +136,17 @@ struct HistoryView: View {
 
     private func duplicate(_ workout: Workout) {
         Haptics.notify(.success)
-        let new = Workout(date: .now, notes: "", category: workout.category)
+        // A completed copy, not a live session: it lands in History straight
+        // away, so the workout is finished and its sets are marked done.
+        let new = Workout(date: .now, notes: "", isFinished: true, category: workout.category)
         context.insert(new)
         for ex in workout.exercises.sorted(by: { $0.order < $1.order }) {
-            let newEx = Exercise(name: ex.name, order: ex.order, workout: new)
+            let newEx = Exercise(name: ex.name, order: ex.order, kind: ex.kind, workout: new)
             context.insert(newEx)
             new.exercises.append(newEx)
             for set in ex.sortedSets {
-                let newSet = ExerciseSet(reps: set.reps, weight: set.weight, order: set.order, exercise: newEx)
+                let newSet = ExerciseSet(reps: set.reps, weight: set.weight, order: set.order,
+                                         seconds: set.seconds, isDone: true, exercise: newEx)
                 context.insert(newSet)
                 newEx.sets.append(newSet)
             }

@@ -1,6 +1,18 @@
 import SwiftUI
+import SwiftData
 
 struct SettingsView: View {
+    @Environment(\.modelContext) private var context
+
+    /// Wraps the export URL so it can drive a `sheet(item:)`.
+    struct ShareFile: Identifiable {
+        let url: URL
+        var id: String { url.path }
+    }
+
+    @State private var shareURL: ShareFile?
+    @State private var exportError: String?
+
     @AppStorage("weightUnit") private var unit: WeightUnit = .lb
     @AppStorage("bodyWeightLb") private var bodyWeightLb: Double = 0
     @AppStorage("hapticsEnabled") private var hapticsEnabled: Bool = true
@@ -45,6 +57,9 @@ struct SettingsView: View {
                         sectionLabel("Preferences")
                         preferencesCard
 
+                        sectionLabel("Data")
+                        exportCard
+
                         if recoveredStorePath != nil {
                             sectionLabel("Recovered data")
                             recoveredStoreCard
@@ -75,6 +90,9 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.large)
+            .sheet(item: $shareURL) { file in
+                ShareSheet(url: file.url)
+            }
         }
     }
 
@@ -107,6 +125,60 @@ struct SettingsView: View {
                 .tint(Theme.accent)
             }
         }
+    }
+
+    /// Everything lives in the app sandbox with no server copy, so an export is
+    /// the only backup that survives uninstalling.
+    private var exportCard: some View {
+        GTCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Export your history")
+                    .font(.headline)
+                    .foregroundStyle(Theme.textPrimary)
+                Text("JSON keeps every detail. CSV opens in a spreadsheet, one row per set.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+
+                if let exportError {
+                    Text(exportError)
+                        .font(.caption)
+                        .foregroundStyle(Theme.danger)
+                }
+
+                HStack(spacing: 12) {
+                    exportButton(title: "JSON", systemImage: "curlybraces") {
+                        try WorkoutExport.writeJSON(from: context)
+                    }
+                    exportButton(title: "CSV", systemImage: "tablecells") {
+                        try WorkoutExport.writeCSV(from: context)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Builds the file on tap, then hands it to a share sheet. Writing eagerly
+    /// for both formats on every render would mean encoding the whole history
+    /// just to draw a settings screen.
+    private func exportButton(title: String, systemImage: String,
+                              build: @escaping () throws -> URL) -> some View {
+        Button {
+            Haptics.selection()
+            do {
+                exportError = nil
+                shareURL = ShareFile(url: try build())
+            } catch {
+                exportError = "Couldn't build the \(title) file. \(error.localizedDescription)"
+            }
+        } label: {
+            Label(title, systemImage: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Capsule().fill(Theme.accentSoft))
+        }
+        .buttonStyle(.plain)
     }
 
     /// Used to turn bodyweight sets into volume: 10 pull-ups moves ten times your

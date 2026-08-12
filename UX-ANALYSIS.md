@@ -1,6 +1,13 @@
 # GymTracker — UX & feature deep dive
 
-A read of all 46 Swift files (~4,100 LOC) in `GymTracker/`. Everything below is derived from source, not from screenshots — I didn't boot a simulator, so the aesthetic section is a read of `Theme.swift` and the view styling rather than a look at pixels.
+> **Status, 11 Aug 2026.** Tier 1 items #1–#5 have shipped, along with backdated
+> logging (which wasn't in the original audit). Each is marked **✅ Shipped**
+> below with what actually landed. Still open: **#6, the PR redesign** (e1RM,
+> rep/volume PRs, persisted PR badges) — PR detection is now kind-aware, but it
+> still compares a single best value per exercise. Everything in Tiers 2 and 3
+> is untouched.
+
+A read of all 46 Swift files (~4,100 LOC) in `GymTracker/`. The findings below were derived from source rather than from using the app, so the aesthetic section is a read of `Theme.swift` and the view styling rather than a look at pixels. (The shipped work above was later verified against a running simulator.)
 
 The app is in good shape: coherent warm-gold editorial theme, a real spacing/radius scale, shared components instead of copy-paste, thoughtful accessibility labels, and genuinely nice touches (the "Last: 8 × 135 lb · tap to use" hint, undo toasts, the PR celebration). The findings below are about what the app *can't* do yet, not about sloppiness.
 
@@ -10,7 +17,7 @@ Effort tags: **[S]** ≈ an afternoon · **[M]** ≈ a weekend · **[L]** ≈ mu
 
 ## Tier 1 — the six I'd fix first
 
-### 1. A template session has no sense of progress
+### 1. A template session has no sense of progress — ✅ Shipped
 
 `startWorkout(from: template)` pre-creates every set up front — `for setIndex in 0..<max(1, defaultSets)` (`LogTabView.swift:193`) — each one `reps: defaultReps, weight: 0`. The session opens fully populated with placeholder rows, and **nothing distinguishes a set you've actually performed from one you haven't.** Mid-workout, on your fourth exercise, there's no way to tell where you are except by reading which weight fields you've filled in — and a set genuinely done at bodyweight (weight 0) is indistinguishable from an untouched placeholder.
 
@@ -20,7 +27,7 @@ This is the app's biggest minute-to-minute UX gap, and it's specific to the temp
 
 > **Rest timer — removed.** This finding originally bundled a real bug: `startRest` had exactly one caller, `addSet(to:)`, so the rest timer never fired in the template flow at all (pre-created sets mean you never tap "Add set"). Rather than fix it, the feature was cut — the rest bar, `startRest`/`addRest`/`endRest`/`startRestTicker`, the `restDuration` setting, and its iCloud-synced key are all gone. The set-completion checkmark above stands on its own; it was never really about rest.
 
-### 2. There's no way back into an in-progress session
+### 2. There's no way back into an in-progress session — ✅ Shipped
 
 `startWorkout` inserts *and saves* the `Workout` before navigating (`LogTabView.swift:180-182`), and `cancelSession()` only runs from the explicit Cancel button. Two ways that strands a session:
 
@@ -37,7 +44,7 @@ The consequences ripple:
 
 **Fix, as one change:** an "in progress" banner pinned at the top of Home ("Push · 3 exercises · 24:15 — Resume"), driven by a `finishedAt: Date?` on `Workout`. Unfinished workouts are excluded from streak, heatmap, and History until finished. That single banner solves the orphan pollution, the missing Home CTA, and the interruption case. Pair it with a "Repeat last workout" button when nothing is in progress. **[M]**
 
-### 3. Bodyweight and time-based exercises are structurally unsupported
+### 3. Bodyweight and time-based exercises are structurally unsupported — ✅ Shipped
 
 Three separate places treat weight > 0 as a precondition for an exercise mattering:
 
@@ -52,13 +59,13 @@ Pull-ups, dips, push-ups, planks, and anything cardio are second-class. This is 
 
 **Fix:** add a `kind` to the exercise (weighted / bodyweight / bodyweight+added / duration) and branch the volume, PR, and hint logic on it. Bodyweight volume = reps × (bodyweight + added). Duration exercises track seconds instead of reps×weight. This depends on body-weight tracking (Tier 2) to be fully correct, but even `reps × 1` as a volume proxy beats zero. **[L]**
 
-### 4. Exercise identity is a bare string with no rename path
+### 4. Exercise identity is a bare string with no rename path — ✅ Partly shipped
 
 `Exercise.name` is a free-text field on each workout. Normalization is lowercase + trim (`normalizedKey`, `ProgressTabView.normalize`) — so "Bench Press" and "bench press " merge, but "Benchpress" or "BB Bench" fork forever. And there is **no rename anywhere**: `ActiveSessionView.exerciseBlock` and `WorkoutDetailView.exerciseCard` both render `Text(exercise.name)`, not a `TextField`. A typo permanently splits your history, your PR detection, and your Progress chart, with no recovery path.
 
 **Fix, cheapest version first:** make the name editable in the session and in workout detail **[S]**. The durable version is a first-class `ExerciseDefinition` model that `Exercise` points at, so renaming updates every past instance at once and you get a place to hang muscle group, equipment, and exercise kind **[L]**.
 
-### 5. Data durability is the app's biggest risk
+### 5. Data durability is the app's biggest risk — ✅ Shipped
 
 Three facts that are individually defensible and jointly alarming:
 
@@ -70,7 +77,7 @@ Uninstall, a bad migration, or a transient I/O error and years of training data 
 
 **Fix:** (a) Before `destroyStore`, copy the store file aside as `store-corrupt-<date>.sqlite` rather than deleting, and surface a recovery option. **[S]** (b) Add JSON + CSV export via `ShareLink` in Settings, and JSON import. **[M]** (c) Turn on iCloud sync when a paid account is available — the models are already ready. **[S]**
 
-### 6. A PR is max weight only, computed once, and never persisted
+### 6. A PR is max weight only, computed once, and never persisted — ◻️ Still open
 
 `detectPRs` compares current max weight against historical max weight (`:413-439`). That means:
 - 3 × 135 and 12 × 135 are the same PR. Rep PRs are invisible.
@@ -108,7 +115,7 @@ Uninstall, a bad migration, or a transient I/O error and years of training data 
 - Per-set flags: warmup, drop set, failure, RPE/RIR. Warmups currently count toward volume and PRs, which quietly inflates both **[M]**
 - Per-exercise and per-set notes; workout notes are only editable in detail view, not during the session **[S]**
 
-**Logging a workout for a past date.** `startWorkout` always creates `Workout(date: .now)`, `finishWorkout()` overwrites with `.now` again, and History's "Repeat" also sets `.now`. The only retroactive path is: start a session → finish it → open detail → ••• → Edit workout → change the DatePicker. Five steps for "I forgot to log yesterday," which is one of the most common reasons people abandon a tracker. `ActiveSessionView.editHeader` already has the DatePicker — surfacing a "log for another day" entry point on the Log tab is nearly free. **[S]**
+**Logging a workout for a past date. ✅ Shipped** — a "Logging for: Today" selector on the Log tab plus a long-press on any past heatmap day. `finishWorkout()` no longer overwrites a chosen date. Original finding: `startWorkout` always creates `Workout(date: .now)`, `finishWorkout()` overwrites with `.now` again, and History's "Repeat" also sets `.now`. The only retroactive path is: start a session → finish it → open detail → ••• → Edit workout → change the DatePicker. Five steps for "I forgot to log yesterday," which is one of the most common reasons people abandon a tracker. `ActiveSessionView.editHeader` already has the DatePicker — surfacing a "log for another day" entry point on the Log tab is nearly free. **[S]**
 
 **History depth.**
 - Month section headers — an unbroken wall of cards after ~30 workouts **[S]**

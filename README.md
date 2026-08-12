@@ -25,18 +25,21 @@ On first launch, three starter categories are seeded (Push 💪 / Pull 🏋️ /
 
 ## Features
 
-- **Home** — GitHub-style 52-week activity heatmap (anchored to the right edge, scroll left for history). Each day square is color-coded by the category of that day's workout. Days with multiple workouts blend the category colors (sRGB average). Tap any day to see what you did. Also shows a flame-streak counter and the 5 most recent workouts.
-- **Log** — Tap a category tile for a blank session, or tap a **template** card to start a session pre-filled with that routine's exercises and target sets. Add exercises by name (autocompleted from prior workouts) and log sets with reps × weight. Each set shows a **"Last: 8 × 135 lb" hint** under the input — the same set from the last time you did this exercise. Sets carry forward the previous set's reps/weight as a default. Finish to save.
+- **Home** — GitHub-style 52-week activity heatmap. Each day square is color-coded by the category of that day's workout; days with multiple workouts blend the category colors (sRGB average). Tap a day to see what you did, **long-press a past day to log a workout you forgot**. Above it sits a **session card**: resume or discard an in-progress workout, or repeat your last one. Also shows a flame-streak counter and the 5 most recent workouts.
+- **Log** — Tap a category tile for a blank session, or a **template** card to start pre-filled with that routine's exercises and target sets. The **"Logging for: Today"** selector backdates the session to any past day. Add exercises by name (autocompleted from prior workouts) and log sets. Each set has a **checkbox** — tick it as you go, or just type a number and it ticks itself; anything left unchecked is dropped when you finish, so pre-filled template rows you skipped don't become phantom sets. Each set shows a **"Last: 8 × 135 lb" hint** from the last time you did that exercise. Exercise names are editable inline.
+- **Exercise kinds** — Each exercise is *weighted* (reps × load), *bodyweight* (reps, with optional added or assisted load), or *time* (a hold in minutes/seconds). Last-time hints, personal records, volume and the Progress chart all measure the right thing per kind, so pull-ups and planks are first-class rather than silently scoring zero.
 - **Templates** — Reusable session blueprints (managed in Settings → Templates). Pick a category, list exercises with default sets × reps. Apply from the Log tab; tweak weights as you go. You can also save any past workout as a template from the History detail screen (••• menu → "Save as template").
 - **History** — Reverse-chronological list with horizontal category filter chips and a search bar (exercise names + notes). Trailing-swipe to delete. **Leading-swipe** to "Repeat" — duplicates the workout to today with the same structure + weights, ready to edit. Tap to open the full breakdown (sets, max weight, total volume, editable notes).
-- **Progress** — Pick any exercise you've logged. See a Swift Charts line graph of max weight per session, plus best ever, total sessions, and net delta from your first session.
+- **Progress** — Pick any exercise you've logged. See a Swift Charts line graph of its best value per session — max weight, max reps, or longest hold depending on the kind — plus best ever, total sessions, and net delta from your first session.
 - **Settings → Categories** — Create / edit / delete custom categories. Each has a name, emoji, and color from a curated 12-swatch palette. Deleting a category nullifies its link on past workouts — the workouts stay in History.
 - **Settings → Templates** — Create / edit / delete reusable workout templates.
+- **Settings → Data** — **Export** your whole history as JSON (round-trips every field) or CSV (one row per set). The store lives only in the app sandbox, so this is the only backup that survives uninstalling.
+- **Settings → Preferences** — Units (lb / kg), body weight (counts bodyweight exercises toward volume), haptics.
 
 ## Design
 
 - Dark mode only (`.preferredColorScheme(.dark)`).
-- Deep `#0A0A0A` background, `#1C1C1E` card surfaces with 1pt hairline borders and soft shadows.
+- Warm off-black `#0E0C0A` background, `#1B1815` card surfaces with hairline borders and soft shadows, gold `#E8B04B` accent.
 - Rounded SF Pro typography, `.rounded` design for numerics, SF Mono for heatmap month labels.
 - Native haptics on key actions (workout save, set add, category delete, chip selection).
 - Smooth `.spring(response: 0.3–0.35)` animations throughout.
@@ -46,9 +49,11 @@ On first launch, three starter categories are seeded (Push 💪 / Pull 🏋️ /
 
 - **SwiftUI** for the entire UI.
 - **SwiftData** (`@Model`, `@Query`, `@Bindable`) for on-device persistence. Models: `WorkoutCategory`, `Workout`, `Exercise`, `ExerciseSet`, `WorkoutTemplate`, `TemplateExercise`.
+- Unfinished sessions carry `isFinished = false` and are filtered out of History, the streak, the heatmap and Progress until saved — an interrupted workout is recoverable from Home instead of polluting your data.
+- If the store can't be opened, it is **moved aside** as `store-corrupt-<date>.sqlite` rather than deleted, and offered for export in Settings.
 - **Swift Charts** for the Progress line graph.
 - **Custom SwiftUI** heatmap — no third-party libraries.
-- Weight unit: pounds (lb), hardcoded.
+- Weights are stored canonically in pounds and converted at the UI boundary, so switching units never mutates logged data.
 
 ## Project layout
 

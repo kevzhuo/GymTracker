@@ -105,7 +105,12 @@ struct SetRow: View {
                      field: .weight, width: 68, label: loadLabel, isDecimal: true)
             .onChange(of: weightText) { _, new in
                 set.weight = unit.toPounds(Double(new) ?? 0)
-                markEdited()
+                // Only a *typed* change counts as performing the set. This fires
+                // for programmatic syncs too — notably `onAppear` populating the
+                // mirror from a pre-filled weight — and marking those done would
+                // silently check off every carried-forward set before the user
+                // touched it.
+                if focused == .weight { markEdited() }
             }
             .onChange(of: focused) { _, now in
                 // Leaving the weight field: collapse to a clean, formatted value.

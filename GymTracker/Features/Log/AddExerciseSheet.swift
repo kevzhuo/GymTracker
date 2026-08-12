@@ -10,14 +10,21 @@ struct AddExerciseSheet: View {
     @State private var pickedKind: ExerciseKind?
     var onAdd: (String, ExerciseKind?) -> Void
 
-    /// Kind used by the most recent exercise with this exact name, so the picker
-    /// reflects what the user will actually get if they don't change it.
+    /// Kind used the last time this exact name was logged, so the picker shows
+    /// what the user will actually get if they leave it alone.
+    ///
+    /// Resolved by most recent workout — matching `ActiveSessionView`'s own
+    /// lookup. Taking the query's first match instead would order by *name* and
+    /// could show one kind while the session created another.
     private var inferredKind: ExerciseKind {
         let key = name.trimmingCharacters(in: .whitespaces).lowercased()
         guard !key.isEmpty else { return .weighted }
-        let match = allExercises.first {
-            $0.name.trimmingCharacters(in: .whitespaces).lowercased() == key
-        }
+        let match = allExercises
+            .filter {
+                $0.workout?.isFinished == true
+                    && $0.name.trimmingCharacters(in: .whitespaces).lowercased() == key
+            }
+            .max { ($0.workout?.date ?? .distantPast) < ($1.workout?.date ?? .distantPast) }
         return match?.kind ?? .weighted
     }
 

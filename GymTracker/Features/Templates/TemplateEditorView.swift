@@ -9,7 +9,7 @@ struct TemplateEditorView: View {
     var existing: WorkoutTemplate? = nil
     var prefilledName: String? = nil
     var prefilledCategory: WorkoutCategory? = nil
-    var prefilledExercises: [(name: String, sets: Int, reps: Int)] = []
+    var prefilledExercises: [(name: String, sets: Int, reps: Int, kind: ExerciseKind, seconds: Int)] = []
 
     @State private var name: String = ""
     @State private var selectedCategoryId: UUID?
@@ -20,6 +20,8 @@ struct TemplateEditorView: View {
         var name: String
         var sets: Int
         var reps: Int
+        var kind: ExerciseKind = .weighted
+        var seconds: Int = 30
     }
 
     var body: some View {
@@ -154,9 +156,21 @@ struct TemplateEditorView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Remove exercise")
             }
+            Picker("Measured by", selection: row.kind) {
+                ForEach(ExerciseKind.allCases) { kind in
+                    Text(kind.label).tag(kind)
+                }
+            }
+            .pickerStyle(.segmented)
+
             HStack(spacing: 14) {
                 stepper(label: "Sets", value: row.sets, range: 1...20)
-                stepper(label: "Reps", value: row.reps, range: 1...50)
+                // A timed exercise has a hold, not a rep count.
+                if row.wrappedValue.kind == .duration {
+                    stepper(label: "Sec", value: row.seconds, range: 5...600, step: 5)
+                } else {
+                    stepper(label: "Reps", value: row.reps, range: 1...50)
+                }
             }
         }
         .padding(10)
@@ -168,8 +182,9 @@ struct TemplateEditorView: View {
 
     /// Native Stepper — auto-announces its label + value to VoiceOver, unlike the
     /// old icon-only +/- buttons which all read identically.
-    private func stepper(label: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
-        Stepper(value: value, in: range) {
+    private func stepper(label: String, value: Binding<Int>, range: ClosedRange<Int>,
+                         step: Int = 1) -> some View {
+        Stepper(value: value, in: range, step: step) {
             HStack(spacing: 6) {
                 Text(label)
                     .font(.caption)
@@ -189,13 +204,17 @@ struct TemplateEditorView: View {
             name = existing.name
             selectedCategoryId = existing.category?.id
             rows = existing.sortedExercises.map {
-                Row(name: $0.name, sets: $0.defaultSets, reps: $0.defaultReps)
+                Row(name: $0.name, sets: $0.defaultSets, reps: $0.defaultReps,
+                    kind: $0.kind, seconds: $0.defaultSeconds)
             }
         } else {
             if let prefilledName { name = prefilledName }
             if let prefilledCategory { selectedCategoryId = prefilledCategory.id }
             if !prefilledExercises.isEmpty {
-                rows = prefilledExercises.map { Row(name: $0.name, sets: $0.sets, reps: $0.reps) }
+                rows = prefilledExercises.map {
+                    Row(name: $0.name, sets: $0.sets, reps: $0.reps,
+                        kind: $0.kind, seconds: $0.seconds)
+                }
             }
             if selectedCategoryId == nil { selectedCategoryId = categories.first?.id }
             if rows.isEmpty { rows = [Row(name: "", sets: 3, reps: 8)] }
@@ -218,6 +237,8 @@ struct TemplateEditorView: View {
                     order: idx,
                     defaultSets: row.sets,
                     defaultReps: row.reps,
+                    kind: row.kind,
+                    defaultSeconds: row.seconds,
                     template: existing
                 )
                 context.insert(te)
@@ -232,6 +253,8 @@ struct TemplateEditorView: View {
                     order: idx,
                     defaultSets: row.sets,
                     defaultReps: row.reps,
+                    kind: row.kind,
+                    defaultSeconds: row.seconds,
                     template: template
                 )
                 context.insert(te)

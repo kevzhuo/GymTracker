@@ -94,8 +94,12 @@ struct WorkoutDetailView: View {
                 prefilledExercises: workout.exercises
                     .sorted(by: { $0.order < $1.order })
                     .map { ex in
-                        let firstReps = ex.sortedSets.first?.reps ?? 8
-                        return (name: ex.name, sets: max(ex.sets.count, 1), reps: firstReps)
+                        let first = ex.sortedSets.first
+                        return (name: ex.name,
+                                sets: max(ex.sets.count, 1),
+                                reps: first?.reps ?? 8,
+                                kind: ex.kind,
+                                seconds: first?.seconds ?? 30)
                     }
             )
         }
@@ -144,11 +148,11 @@ struct WorkoutDetailView: View {
         GTCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(exercise.name)
-                        .font(.headline)
-                        .foregroundStyle(Theme.textPrimary)
+                    // Editable so a typo can be corrected after the fact — it
+                    // otherwise forks this exercise's history permanently.
+                    ExerciseNameField(exercise: exercise)
                     Spacer()
-                    Text("Max \(unit.formatted(exercise.maxWeight))")
+                    Text("Best \(exercise.formattedBest(unit: unit))")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(Theme.textTertiary)
                 }
@@ -159,13 +163,15 @@ struct WorkoutDetailView: View {
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(Theme.textTertiary)
                                 .frame(width: 50, alignment: .leading)
-                            Text("\(set.reps) reps")
+                            Text(setDescription(set, kind: exercise.kind))
                                 .font(.subheadline.monospacedDigit())
                                 .foregroundStyle(Theme.textPrimary)
                             Spacer()
-                            Text(unit.formatted(set.weight))
-                                .font(.subheadline.monospacedDigit().weight(.semibold))
-                                .foregroundStyle(Theme.textPrimary)
+                            if let trailing = setTrailing(set, kind: exercise.kind) {
+                                Text(trailing)
+                                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                                    .foregroundStyle(Theme.textPrimary)
+                            }
                         }
                         .padding(.vertical, 6)
                         .padding(.horizontal, 10)
@@ -176,6 +182,29 @@ struct WorkoutDetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Leading half of a set row — what was performed.
+    private func setDescription(_ set: ExerciseSet, kind: ExerciseKind) -> String {
+        switch kind {
+        case .weighted, .bodyweight:
+            return "\(set.reps) \(set.reps == 1 ? "rep" : "reps")"
+        case .duration:
+            return formatSeconds(set.seconds)
+        }
+    }
+
+    /// Trailing half — the load, where one applies. Bodyweight sets with no
+    /// added plate read "BW" rather than a misleading "0 lb".
+    private func setTrailing(_ set: ExerciseSet, kind: ExerciseKind) -> String? {
+        switch kind {
+        case .weighted:
+            return unit.formatted(set.weight)
+        case .bodyweight:
+            return set.weight > 0 ? "+\(unit.formatted(set.weight))" : "BW"
+        case .duration:
+            return nil
         }
     }
 

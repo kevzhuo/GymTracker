@@ -59,6 +59,7 @@
 		BF0000000000000000000045 /* SessionStarter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000045 /* SessionStarter.swift */; };
 		BF0000000000000000000046 /* StartSessionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000046 /* StartSessionSheet.swift */; };
 		BF0000000000000000000047 /* ExerciseHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000047 /* ExerciseHeader.swift */; };
+		BF0000000000000000000048 /* ExerciseNameField.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000048 /* ExerciseNameField.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -116,6 +117,7 @@
 		FR0000000000000000000045 /* SessionStarter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStarter.swift; sourceTree = "<group>"; };
 		FR0000000000000000000046 /* StartSessionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartSessionSheet.swift; sourceTree = "<group>"; };
 		FR0000000000000000000047 /* ExerciseHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseHeader.swift; sourceTree = "<group>"; };
+		FR0000000000000000000048 /* ExerciseNameField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseNameField.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -211,6 +213,7 @@
 				FR0000000000000000000035 /* SelectableChip.swift */,
 				FR0000000000000000000036 /* DashedAddButton.swift */,
 				FR0000000000000000000037 /* UndoToast.swift */,
+				FR0000000000000000000048 /* ExerciseNameField.swift */,
 			);
 			path = Components;
 			sourceTree = "<group>";
@@ -421,6 +424,7 @@
 				BF0000000000000000000045 /* SessionStarter.swift in Sources */,
 				BF0000000000000000000046 /* StartSessionSheet.swift in Sources */,
 				BF0000000000000000000047 /* ExerciseHeader.swift in Sources */,
+				BF0000000000000000000048 /* ExerciseNameField.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

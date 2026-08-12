@@ -9,9 +9,6 @@ struct ExerciseHeader: View {
     @Bindable var exercise: Exercise
     var onDelete: () -> Void
 
-    @FocusState private var nameFocused: Bool
-    @State private var draftName: String = ""
-
     private var completedCount: Int {
         exercise.sets.filter(\.isDone).count
     }
@@ -19,17 +16,7 @@ struct ExerciseHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                TextField("Exercise name", text: $draftName)
-                    .font(.headline)
-                    .foregroundStyle(Theme.textPrimary)
-                    .focused($nameFocused)
-                    .submitLabel(.done)
-                    .onSubmit(commitName)
-                    .onChange(of: nameFocused) { _, focused in
-                        if !focused { commitName() }
-                    }
-                    .onAppear { draftName = exercise.name }
-                    .accessibilityLabel("Exercise name")
+                ExerciseNameField(exercise: exercise)
 
                 kindMenu
 
@@ -69,17 +56,5 @@ struct ExerciseHeader: View {
                 .background(Circle().fill(Theme.surfaceElevated))
         }
         .accessibilityLabel("Measured by \(exercise.kind.label)")
-    }
-
-    /// Keep a rename from wiping the name: an empty field reverts rather than
-    /// saving a nameless exercise, which would break history matching entirely.
-    private func commitName() {
-        let trimmed = draftName.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else {
-            draftName = exercise.name
-            return
-        }
-        guard trimmed != exercise.name else { return }
-        exercise.name = trimmed
     }
 }

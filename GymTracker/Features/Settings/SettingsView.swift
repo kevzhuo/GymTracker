@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @AppStorage("weightUnit") private var unit: WeightUnit = .lb
+    @AppStorage("bodyWeightLb") private var bodyWeightLb: Double = 0
     @AppStorage("hapticsEnabled") private var hapticsEnabled: Bool = true
     @AppStorage(GymTrackerApp.recoveredStoreKey) private var recoveredStorePath: String?
 
@@ -94,6 +95,10 @@ struct SettingsView: View {
 
                 Divider().overlay(Theme.stroke)
 
+                bodyWeightField
+
+                Divider().overlay(Theme.stroke)
+
                 Toggle(isOn: $hapticsEnabled) {
                     Text("Haptics")
                         .font(.subheadline.weight(.semibold))
@@ -102,6 +107,47 @@ struct SettingsView: View {
                 .tint(Theme.accent)
             }
         }
+    }
+
+    /// Used to turn bodyweight sets into volume: 10 pull-ups moves ten times your
+    /// body weight. Optional — leave it blank and those exercises simply don't
+    /// count toward volume rather than being counted wrongly.
+    private var bodyWeightField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Body weight")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer()
+                TextField("—", text: bodyWeightText)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .font(.system(.body, design: .rounded).weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .frame(width: 76)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
+                            .fill(Theme.surfaceElevated)
+                    )
+                    .accessibilityLabel("Body weight in \(unit.symbol)")
+                Text(unit.symbol)
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            Text("Counts bodyweight exercises like pull-ups toward total volume.")
+                .font(.caption)
+                .foregroundStyle(Theme.textTertiary)
+        }
+    }
+
+    /// Bridges the pounds-canonical stored value to a display-unit text field.
+    private var bodyWeightText: Binding<String> {
+        Binding(
+            get: { bodyWeightLb <= 0 ? "" : unit.format(bodyWeightLb) },
+            set: { bodyWeightLb = unit.toPounds(Double($0) ?? 0) }
+        )
     }
 
     /// Shown only after `quarantineStore` moved an unreadable store aside. Gives

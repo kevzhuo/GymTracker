@@ -23,14 +23,35 @@ struct ContentView: View {
         UITabBar.appearance().standardAppearance = appearance
         UITabBar.appearance().scrollEdgeAppearance = appearance
 
-        let navAppearance = UINavigationBarAppearance()
-        navAppearance.configureWithOpaqueBackground()
-        navAppearance.backgroundColor = UIColor(Theme.background)
-        navAppearance.shadowColor = .clear
-        navAppearance.titleTextAttributes = [.foregroundColor: UIColor.white]
-        navAppearance.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
-        UINavigationBar.appearance().standardAppearance = navAppearance
-        UINavigationBar.appearance().scrollEdgeAppearance = navAppearance
+        let titleAttributes: [NSAttributedString.Key: Any] = [
+            .foregroundColor: UIColor(Theme.textPrimary)
+        ]
+
+        // At the top of a screen the bar vanishes, so `GymBackground`'s gradient
+        // and its gold glow — which is centred on the very top edge — run
+        // unbroken behind the status bar and large title. An opaque bar here
+        // clips the glow and leaves a flat black slab above the title, empty
+        // until the title collapses into it.
+        let atRest = UINavigationBarAppearance()
+        atRest.configureWithTransparentBackground()
+        atRest.backgroundColor = .clear
+        atRest.shadowColor = .clear
+        atRest.titleTextAttributes = titleAttributes
+        atRest.largeTitleTextAttributes = titleAttributes
+
+        // Once content scrolls underneath, the bar needs to be legible again:
+        // a blur tinted toward the app's warm background, plus a hairline edge.
+        let scrolled = UINavigationBarAppearance()
+        scrolled.configureWithDefaultBackground()
+        scrolled.backgroundColor = UIColor(Theme.background).withAlphaComponent(0.7)
+        scrolled.shadowColor = UIColor(Theme.stroke)
+        scrolled.titleTextAttributes = titleAttributes
+        scrolled.largeTitleTextAttributes = titleAttributes
+
+        UINavigationBar.appearance().scrollEdgeAppearance = atRest
+        UINavigationBar.appearance().compactScrollEdgeAppearance = atRest
+        UINavigationBar.appearance().standardAppearance = scrolled
+        UINavigationBar.appearance().compactAppearance = scrolled
     }
 
     var body: some View {

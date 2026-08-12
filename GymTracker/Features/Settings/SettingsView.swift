@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("weightUnit") private var unit: WeightUnit = .lb
     @AppStorage("hapticsEnabled") private var hapticsEnabled: Bool = true
+    @AppStorage(GymTrackerApp.recoveredStoreKey) private var recoveredStorePath: String?
 
     private var appVersion: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -42,6 +43,11 @@ struct SettingsView: View {
 
                         sectionLabel("Preferences")
                         preferencesCard
+
+                        if recoveredStorePath != nil {
+                            sectionLabel("Recovered data")
+                            recoveredStoreCard
+                        }
 
                         sectionLabel("About")
                         GTCard(padding: 16) {
@@ -94,6 +100,59 @@ struct SettingsView: View {
                         .foregroundStyle(Theme.textPrimary)
                 }
                 .tint(Theme.accent)
+            }
+        }
+    }
+
+    /// Shown only after `quarantineStore` moved an unreadable store aside. Gives
+    /// the user a way to get that file off the device before they lose interest
+    /// in it, and a way to dismiss the notice once they have.
+    @ViewBuilder
+    private var recoveredStoreCard: some View {
+        if let path = recoveredStorePath {
+            let url = URL(fileURLWithPath: path)
+            GTCard(padding: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.arrow.circlepath")
+                            .foregroundStyle(Theme.accent)
+                        Text("Earlier data set aside")
+                            .font(.headline)
+                            .foregroundStyle(Theme.textPrimary)
+                    }
+                    Text("GymTracker couldn't open your workout history on a previous launch and started a fresh one. The old file was kept — export it if you'd like to try recovering it.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+                    Text(url.lastPathComponent)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    HStack(spacing: 12) {
+                        if FileManager.default.fileExists(atPath: path) {
+                            ShareLink(item: url) {
+                                Label("Export", systemImage: "square.and.arrow.up")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.accent)
+                                    .padding(.vertical, 8)
+                                    .padding(.horizontal, 14)
+                                    .background(Capsule().fill(Theme.accentSoft))
+                            }
+                        }
+                        Button {
+                            Haptics.selection()
+                            recoveredStorePath = nil
+                        } label: {
+                            Text("Dismiss")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.textSecondary)
+                                .padding(.vertical, 8)
+                                .padding(.horizontal, 14)
+                                .background(Capsule().fill(Theme.surfaceElevated))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
         }
     }

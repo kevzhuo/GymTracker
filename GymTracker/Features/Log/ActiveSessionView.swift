@@ -327,7 +327,15 @@ struct ActiveSessionView: View {
             return
         }
 
-        workout.date = .now
+        // Stamp the finish time only for sessions logged today. A backdated
+        // session already carries the day the user chose, and overwriting it
+        // here would silently drag every one of them onto today.
+        if Calendar.current.isDateInToday(workout.date) {
+            workout.date = .now
+        }
+        // Promotes the session out of the Home resume banner and into History,
+        // the streak and the heatmap.
+        workout.isFinished = true
         try? context.save()
 
         let records = detectPRs()

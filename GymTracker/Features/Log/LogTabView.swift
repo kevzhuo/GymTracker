@@ -4,9 +4,16 @@ import SwiftData
 struct LogTabView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \WorkoutCategory.createdAt) private var categories: [WorkoutCategory]
-    @Query(sort: \WorkoutTemplate.createdAt) private var templates: [WorkoutTemplate]
     @State private var activeWorkout: Workout?
     @State private var showingCategoryEditor = false
+
+    /// The day the next session will be logged against. Resets to today whenever
+    /// the tab reappears, so a one-off backdated entry can't silently stick
+    /// around and mis-date tomorrow's workout.
+    @State private var logDate: Date = .now
+    @State private var showingDatePicker = false
+
+    private var isBackdated: Bool { !Calendar.current.isDateInToday(logDate) }
 
     var body: some View {
         NavigationStack {
@@ -24,22 +31,15 @@ struct LogTabView: View {
                         }
                         .padding(.top, 4)
 
-                        if categories.isEmpty {
-                            GTCard {
-                                EmptyStateView(
-                                    icon: "tag",
-                                    title: "No categories yet",
-                                    message: "Create your first workout category to start logging.",
-                                    actionTitle: "Create category",
-                                    action: { showingCategoryEditor = true }
-                                )
-                            }
-                        } else {
-                            if !templates.isEmpty {
-                                templatesSection
-                            }
-                            categoriesSection
+                        if !categories.isEmpty {
+                            dateSelector
                         }
+
+                        SessionStarter(
+                            onPickCategory: { startWorkout(category: $0) },
+                            onPickTemplate: { startWorkout(from: $0) },
+                            onCreateCategory: { showingCategoryEditor = true }
+                        )
                     }
                     .padding(20)
                 }
@@ -52,156 +52,111 @@ struct LogTabView: View {
             .sheet(isPresented: $showingCategoryEditor) {
                 CategoryEditorView()
             }
+            .sheet(isPresented: $showingDatePicker) {
+                LogDatePickerSheet(date: $logDate)
+            }
+            .onAppear { logDate = .now }
         }
     }
 
-    private var templatesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Image(systemName: "doc.on.doc.fill")
-                    .font(.caption)
-                    .foregroundStyle(Theme.textTertiary)
-                Text("From template")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.textTertiary)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(templates) { template in
-                        Button {
-                            startWorkout(from: template)
-                        } label: {
-                            templateCard(template)
-                        }
-                        .buttonStyle(.pressable)
-                    }
-                }
-                .padding(.horizontal, 2)
-            }
-        }
-    }
-
-    private func templateCard(_ template: WorkoutTemplate) -> some View {
-        let color = template.category.map { Color(hex: $0.colorHex) } ?? Theme.accent
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text(template.category?.emoji ?? "📋")
-                    .font(.system(size: 22))
+    /// Lets the user log a session they forgot to record on the day.
+    private var dateSelector: some View {
+        Button {
+            Haptics.selection()
+            showingDatePicker = true
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "calendar")
+                    .font(.subheadline)
+                    .foregroundStyle(isBackdated ? Theme.accent : Theme.textTertiary)
+                Text("Logging for")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                Text(dateLabel)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(isBackdated ? Theme.accent : Theme.textPrimary)
                 Spacer()
-                Image(systemName: "play.fill")
-                    .font(.caption)
-                    .foregroundStyle(color)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(template.name)
-                    .font(.headline)
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                Text("\(template.exercises.count) exercises")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.textTertiary)
-            }
-        }
-        .padding(14)
-        .frame(width: 170, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                .fill(Theme.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(colors: [color.opacity(0.5), .clear],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: 1
-                )
-        )
-        .shadow(color: color.opacity(0.18), radius: 12, x: 0, y: 6)
-    }
-
-    private var categoriesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Image(systemName: "tag.fill")
-                    .font(.caption)
-                    .foregroundStyle(Theme.textTertiary)
-                Text("Blank session")
+                Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Theme.textTertiary)
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)],
-                      spacing: 14) {
-                ForEach(categories) { category in
-                    Button {
-                        startWorkout(category: category)
-                    } label: {
-                        categoryTile(category)
-                    }
-                    .buttonStyle(.pressable)
-                }
-            }
+            .padding(.vertical, 12)
+            .padding(.horizontal, 14)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .fill(isBackdated ? Theme.accentSoft : Theme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .strokeBorder(isBackdated ? Theme.accent.opacity(0.35) : Theme.stroke, lineWidth: 1)
+            )
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Logging for \(dateLabel). Double tap to change the date.")
     }
 
-    @ViewBuilder
-    private func categoryTile(_ category: WorkoutCategory) -> some View {
-        let color = Color(hex: category.colorHex)
-        VStack(alignment: .leading, spacing: 14) {
-            CategoryAvatar(emoji: category.emoji, colorHex: category.colorHex, size: 56)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(category.name)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.textPrimary)
-                Text("Start")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(color)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                .fill(Theme.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(colors: [color.opacity(0.5), .clear],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: 1
-                )
-        )
-        .shadow(color: color.opacity(0.18), radius: 14, x: 0, y: 6)
+    private var dateLabel: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(logDate) { return "Today" }
+        if calendar.isDateInYesterday(logDate) { return "Yesterday" }
+        return logDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
 
     private func startWorkout(category: WorkoutCategory) {
         Haptics.impact(.medium)
-        let workout = Workout(date: .now, category: category)
-        context.insert(workout)
-        try? context.save()
-        activeWorkout = workout
+        activeWorkout = WorkoutFactory.blankSession(category: category, on: logDate, in: context)
     }
 
     private func startWorkout(from template: WorkoutTemplate) {
         Haptics.impact(.medium)
-        let workout = Workout(date: .now, category: template.category)
-        context.insert(workout)
-        for templateExercise in template.sortedExercises {
-            let ex = Exercise(name: templateExercise.name, order: templateExercise.order, workout: workout)
-            context.insert(ex)
-            workout.exercises.append(ex)
-            for setIndex in 0..<max(1, templateExercise.defaultSets) {
-                let set = ExerciseSet(
-                    reps: templateExercise.defaultReps,
-                    weight: 0,
-                    order: setIndex,
-                    exercise: ex
-                )
-                context.insert(set)
-                ex.sets.append(set)
+        activeWorkout = WorkoutFactory.session(from: template, on: logDate, in: context)
+    }
+}
+
+/// Day picker for backdating a session. Capped at today — you can't log a
+/// workout you haven't done yet.
+struct LogDatePickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var date: Date
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Theme.background.ignoresSafeArea()
+                VStack(spacing: 20) {
+                    DatePicker("Workout date", selection: $date,
+                               in: ...Date(), displayedComponents: [.date])
+                        .datePickerStyle(.graphical)
+                        .tint(Theme.accent)
+                        .padding(.horizontal, 4)
+
+                    if !Calendar.current.isDateInToday(date) {
+                        Button {
+                            Haptics.selection()
+                            date = .now
+                        } label: {
+                            Label("Back to today", systemImage: "arrow.uturn.backward")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.accent)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Spacer()
+                }
+                .padding(20)
+            }
+            .navigationTitle("Workout date")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
             }
         }
-        try? context.save()
-        activeWorkout = workout
+        .presentationDetents([.medium, .large])
+        .presentationBackground(Theme.background)
     }
 }

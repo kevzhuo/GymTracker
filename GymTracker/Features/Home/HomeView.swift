@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct HomeView: View {
+    @Environment(\.modelContext) private var context
     @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
 
     struct DaySelection: Identifiable {
@@ -10,8 +11,16 @@ struct HomeView: View {
         var id: TimeInterval { date.timeIntervalSinceReferenceDate }
     }
 
+    /// A day chosen via the heatmap's long-press, awaiting a category/template.
+    struct PendingLog: Identifiable {
+        let date: Date
+        var id: TimeInterval { date.timeIntervalSinceReferenceDate }
+    }
+
     @State private var selection: DaySelection?
     @State private var navWorkout: Workout?
+    @State private var pendingLog: PendingLog?
+    @State private var activeWorkout: Workout?
     @ScaledMetric(relativeTo: .largeTitle) private var streakNumeral: CGFloat = 48
 
     var body: some View {
@@ -44,6 +53,19 @@ struct HomeView: View {
             }
             .navigationDestination(item: $navWorkout) { workout in
                 WorkoutDetailView(workout: workout)
+            }
+            .navigationDestination(item: $activeWorkout) { workout in
+                ActiveSessionView(workout: workout)
+            }
+            .sheet(item: $pendingLog) { pending in
+                StartSessionSheet(date: pending.date) { workout in
+                    pendingLog = nil
+                    // Let the sheet finish dismissing before pushing, or the
+                    // navigation is swallowed mid-transition.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        activeWorkout = workout
+                    }
+                }
             }
         }
     }
@@ -125,9 +147,16 @@ struct HomeView: View {
                         .font(.caption)
                         .foregroundStyle(Theme.textTertiary)
                 }
-                HeatmapView(workouts: workouts) { day, dayWorkouts in
-                    selection = DaySelection(date: day, workouts: dayWorkouts)
-                }
+                HeatmapView(
+                    workouts: workouts,
+                    onDayTap: { day, dayWorkouts in
+                        selection = DaySelection(date: day, workouts: dayWorkouts)
+                    },
+                    onLogDay: { day in
+                        Haptics.impact(.light)
+                        pendingLog = PendingLog(date: day)
+                    }
+                )
             }
         }
     }

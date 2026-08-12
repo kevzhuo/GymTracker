@@ -4,6 +4,8 @@ import SwiftData
 struct HeatmapView: View {
     let workouts: [Workout]
     var onDayTap: (Date, [Workout]) -> Void
+    /// Long-press on a past day — lets the user log a session they forgot.
+    var onLogDay: ((Date) -> Void)? = nil
 
     // Larger cells than a classic GitHub graph: this heatmap already scrolls
     // horizontally, so there's no reason to cram a full year into one screen.
@@ -57,6 +59,19 @@ struct HeatmapView: View {
                                             guard !isFuture else { return }
                                             Haptics.selection()
                                             onDayTap(day, dayWorkouts)
+                                        }
+                                        .contextMenu {
+                                            if !isFuture, let onLogDay {
+                                                Button {
+                                                    onLogDay(day)
+                                                } label: {
+                                                    Label(
+                                                        isToday ? "Log a workout"
+                                                                : "Log a workout on \(day.formatted(.dateTime.month(.abbreviated).day()))",
+                                                        systemImage: "plus.circle"
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

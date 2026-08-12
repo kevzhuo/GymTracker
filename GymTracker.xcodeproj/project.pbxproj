@@ -55,6 +55,9 @@
 		BF0000000000000000000037 /* UndoToast.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000037 /* UndoToast.swift */; };
 		BF0000000000000000000042 /* iCloudSettingsSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000042 /* iCloudSettingsSync.swift */; };
 		BF0000000000000000000043 /* ExerciseKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000043 /* ExerciseKind.swift */; };
+		BF0000000000000000000044 /* WorkoutFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000044 /* WorkoutFactory.swift */; };
+		BF0000000000000000000045 /* SessionStarter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000045 /* SessionStarter.swift */; };
+		BF0000000000000000000046 /* StartSessionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000046 /* StartSessionSheet.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -108,6 +111,9 @@
 		FR0000000000000000000041 /* GymTracker.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GymTracker.entitlements; sourceTree = "<group>"; };
 		FR0000000000000000000042 /* iCloudSettingsSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iCloudSettingsSync.swift; sourceTree = "<group>"; };
 		FR0000000000000000000043 /* ExerciseKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseKind.swift; sourceTree = "<group>"; };
+		FR0000000000000000000044 /* WorkoutFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutFactory.swift; sourceTree = "<group>"; };
+		FR0000000000000000000045 /* SessionStarter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStarter.swift; sourceTree = "<group>"; };
+		FR0000000000000000000046 /* StartSessionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartSessionSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -174,6 +180,7 @@
 			isa = PBXGroup;
 			children = (
 				FR0000000000000000000007 /* SampleData.swift */,
+				FR0000000000000000000044 /* WorkoutFactory.swift */,
 			);
 			path = Persistence;
 			sourceTree = "<group>";
@@ -237,6 +244,8 @@
 				FR0000000000000000000014 /* ActiveSessionView.swift */,
 				FR0000000000000000000015 /* AddExerciseSheet.swift */,
 				FR0000000000000000000016 /* SetRow.swift */,
+				FR0000000000000000000045 /* SessionStarter.swift */,
+				FR0000000000000000000046 /* StartSessionSheet.swift */,
 			);
 			path = Log;
 			sourceTree = "<group>";
@@ -405,6 +414,9 @@
 				BF0000000000000000000037 /* UndoToast.swift in Sources */,
 				BF0000000000000000000042 /* iCloudSettingsSync.swift in Sources */,
 				BF0000000000000000000043 /* ExerciseKind.swift in Sources */,
+				BF0000000000000000000044 /* WorkoutFactory.swift in Sources */,
+				BF0000000000000000000045 /* SessionStarter.swift in Sources */,
+				BF0000000000000000000046 /* StartSessionSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,11 +1,24 @@
 import SwiftUI
 
-/// A personal-record achieved during a session: a new best max-weight for an exercise.
+/// A personal record achieved during a session: a new best for an exercise,
+/// measured in whatever unit its kind tracks (weight, reps, or seconds).
 struct PRRecord: Identifiable {
     let id = UUID()
     let exercise: String
-    let weight: Double
+    let value: Double
     let previous: Double
+    let kind: ExerciseKind
+
+    /// Render a value in this record's units, e.g. "135 lb", "12 reps", "1:30".
+    func formatted(_ value: Double, unit: WeightUnit) -> String {
+        switch kind {
+        case .weighted: return unit.formatted(value)
+        case .bodyweight:
+            let reps = Int(value)
+            return "\(reps) \(reps == 1 ? "rep" : "reps")"
+        case .duration: return formatSeconds(Int(value))
+        }
+    }
 }
 
 /// Celebratory overlay shown after finishing a workout that set one or more PRs.
@@ -99,12 +112,12 @@ struct PRCelebrationView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
-                Text("was \(unit.formatted(record.previous))")
+                Text("was \(record.formatted(record.previous, unit: unit))")
                     .font(.caption)
                     .foregroundStyle(Theme.textTertiary)
             }
             Spacer()
-            Text(unit.formatted(record.weight))
+            Text(record.formatted(record.value, unit: unit))
                 .font(Theme.display(recordNumeral, weight: .semibold))
                 .foregroundStyle(Theme.accent)
                 .minimumScaleFactor(0.7)

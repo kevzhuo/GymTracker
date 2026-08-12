@@ -91,8 +91,8 @@ struct ActiveSessionView: View {
         }
         .undoToast($undo)
         .sheet(isPresented: $showingAddExercise) {
-            AddExerciseSheet { name in
-                addExercise(name: name)
+            AddExerciseSheet { name, kind in
+                addExercise(name: name, kind: kind)
             }
         }
         .overlay {
@@ -163,23 +163,13 @@ struct ActiveSessionView: View {
     }
 
     @ViewBuilder
-    private func exerciseBlock(_ exercise: Exercise, priorByExercise: [String: [(reps: Int, weight: Double)]]) -> some View {
+    private func exerciseBlock(_ exercise: Exercise, priorByExercise: [String: [SetRow.Prior]]) -> some View {
         GTCard {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(exercise.name)
-                        .font(.headline)
-                        .foregroundStyle(Theme.textPrimary)
-                    Spacer()
-                    Button(role: .destructive) {
-                        pendingDeleteExercise = exercise
-                    } label: {
-                        Image(systemName: "trash")
-                            .foregroundStyle(Theme.danger.opacity(0.7))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Delete exercise, \(exercise.name)")
-                }
+                ExerciseHeader(
+                    exercise: exercise,
+                    onDelete: { pendingDeleteExercise = exercise }
+                )
                 let priorSets = priorByExercise[normalizedKey(exercise.name)] ?? []
                 VStack(spacing: 8) {
                     ForEach(Array(exercise.sortedSets.enumerated()), id: \.element.id) { idx, set in
@@ -187,6 +177,7 @@ struct ActiveSessionView: View {
                         SetRow(
                             index: idx,
                             set: set,
+                            kind: exercise.kind,
                             lastTime: last,
                             unit: unit,
                             onUseLast: last.map { l in { applyLast(l, to: set) } },
@@ -219,15 +210,16 @@ struct ActiveSessionView: View {
     }
 
     /// Map of exercise name → the sets logged the most recent OTHER time that
-    /// exercise was performed with at least one weight > 0, as (reps, weight)
-    /// tuples in order. Skipping all-zero-weight matches avoids surfacing stale
-    /// template-default rows where the user never entered a weight.
+    /// exercise was performed with real data, in order. What counts as "real"
+    /// depends on the kind: a weight for weighted work, reps for bodyweight, a
+    /// hold for duration. Skipping empty matches avoids surfacing stale
+    /// template-default rows the user never filled in.
     ///
     /// Built in a single pass over `allWorkouts` (already date-descending) so the
     /// active session doesn't rescan all history once per exercise on every render.
-    private var lastTimeByExercise: [String: [(reps: Int, weight: Double)]] {
+    private var lastTimeByExercise: [String: [SetRow.Prior]] {
         let currentId = workout.id
-        var result: [String: [(reps: Int, weight: Double)]] = [:]
+        var result: [String: [SetRow.Prior]] = [:]
         for w in allWorkouts where w.id != currentId {
             // Only the first same-named exercise in a workout counts (mirrors the
             // previous `first(where:)`); a name resolved by a newer workout is final.
@@ -235,32 +227,56 @@ struct ActiveSessionView: View {
             for ex in w.exercises {
                 let key = normalizedKey(ex.name)
                 guard !key.isEmpty, seenThisWorkout.insert(key).inserted, result[key] == nil else { continue }
-                guard ex.sets.contains(where: { $0.weight > 0 }) else { continue }
-                result[key] = ex.sortedSets.map { ($0.reps, $0.weight) }
+                guard ex.sets.contains(where: { $0.hasData(for: ex.kind) }) else { continue }
+                result[key] = ex.sortedSets.map {
+                    SetRow.Prior(reps: $0.reps, weight: $0.weight, seconds: $0.seconds)
+                }
             }
         }
         return result
     }
 
-    private func applyLast(_ last: (reps: Int, weight: Double), to set: ExerciseSet) {
+    /// The kind most recently used for a given exercise name, so re-adding a
+    /// known exercise doesn't make the user re-pick "bodyweight" every time.
+    private var lastKindByExercise: [String: ExerciseKind] {
+        var result: [String: ExerciseKind] = [:]
+        for w in allWorkouts {
+            for ex in w.exercises {
+                let key = normalizedKey(ex.name)
+                guard !key.isEmpty, result[key] == nil else { continue }
+                result[key] = ex.kind
+            }
+        }
+        return result
+    }
+
+    private func applyLast(_ last: SetRow.Prior, to set: ExerciseSet) {
         Haptics.impact(.light)
         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
             set.reps = last.reps
             set.weight = last.weight
+            set.seconds = last.seconds
+            set.isDone = true
         }
     }
 
-    private func addExercise(name: String) {
+    private func addExercise(name: String, kind: ExerciseKind?) {
         let order = (workout.exercises.map(\.order).max() ?? -1) + 1
-        let ex = Exercise(name: name, order: order, workout: workout)
+        let key = normalizedKey(name)
+        // An explicit choice wins; otherwise reuse however this exercise was
+        // logged last time, falling back to weighted for a brand-new name.
+        let resolvedKind = kind ?? lastKindByExercise[key] ?? .weighted
+        let ex = Exercise(name: name, order: order, kind: resolvedKind, workout: workout)
         context.insert(ex)
         workout.exercises.append(ex)
         // Auto-add first set; pre-fill from last time if available.
-        let prior = lastTimeByExercise[normalizedKey(name)]?.first
+        let prior = lastTimeByExercise[key]?.first
         let firstSet = ExerciseSet(
-            reps: prior?.reps ?? 8,
+            reps: resolvedKind == .duration ? 0 : (prior?.reps ?? 8),
             weight: 0,
             order: 0,
+            seconds: resolvedKind == .duration ? (prior?.seconds ?? 0) : 0,
+            isDone: false,
             exercise: ex
         )
         context.insert(firstSet)
@@ -276,6 +292,8 @@ struct ActiveSessionView: View {
             reps: last?.reps ?? 8,
             weight: last?.weight ?? 0,
             order: nextOrder,
+            seconds: last?.seconds ?? 0,
+            isDone: false,
             exercise: exercise
         )
         context.insert(newSet)
@@ -308,23 +326,28 @@ struct ActiveSessionView: View {
     }
 
     private func finishWorkout() {
-        // Prune empty sets and empty exercises.
-        for exercise in workout.exercises {
-            for set in exercise.sets where set.reps == 0 && set.weight == 0 {
-                context.delete(set)
-            }
-        }
-        for exercise in workout.exercises where exercise.sets.isEmpty {
-            context.delete(exercise)
-        }
-
         // Editing a saved workout: keep its original date (the user may have set it
-        // explicitly), don't re-fire PR celebrations — just save and close.
+        // explicitly), never prune, don't re-fire PR celebrations — just save and
+        // close. Pruning here would delete history the user came to correct.
         if isEditing {
             try? context.save()
             Haptics.notify(.success)
             dismiss()
             return
+        }
+
+        // Drop sets the user never performed. `isDone` is set by the checkbox and
+        // by editing any field, so this only catches genuine leftovers — chiefly
+        // template rows that were pre-created and skipped. Checking completion
+        // rather than "reps and weight are 0" is what makes a real bodyweight set
+        // at 0 added load survive.
+        for exercise in workout.exercises {
+            for set in exercise.sets where !set.isDone {
+                context.delete(set)
+            }
+        }
+        for exercise in workout.exercises where exercise.sets.isEmpty {
+            context.delete(exercise)
         }
 
         // Stamp the finish time only for sessions logged today. A backdated
@@ -348,31 +371,42 @@ struct ActiveSessionView: View {
         }
     }
 
-    /// A PR = a new best max-weight for an exercise vs. all prior workouts.
-    /// Requires prior history for that exercise so it never fires on a user's first log.
+    /// A PR = a new best vs. all prior workouts, measured in whatever unit the
+    /// exercise's kind tracks: heaviest weight, most reps, or longest hold.
+    /// Comparing per kind is what lets pull-ups and planks set records at all —
+    /// they have no weight to compare.
+    ///
+    /// Requires prior history for that exercise so it never fires on a first log.
+    /// Only compares against history of the *same* kind, so switching an exercise
+    /// from weighted to bodyweight doesn't manufacture a bogus record.
     private func detectPRs() -> [PRRecord] {
         let currentId = workout.id
         var results: [PRRecord] = []
         for ex in workout.exercises {
-            let key = ex.name.trimmingCharacters(in: .whitespaces).lowercased()
+            let key = normalizedKey(ex.name)
             guard !key.isEmpty else { continue }
-            let currentMax = ex.sets.map(\.weight).max() ?? 0
-            guard currentMax > 0 else { continue }
+            let currentBest = ex.bestMetric
+            guard currentBest > 0 else { continue }
 
             var historicalBest = 0.0
             var hadHistory = false
             for w in allWorkouts where w.id != currentId {
                 for hx in w.exercises
-                where hx.name.trimmingCharacters(in: .whitespaces).lowercased() == key {
-                    let m = hx.sets.map(\.weight).max() ?? 0
+                where normalizedKey(hx.name) == key && hx.kind == ex.kind {
+                    let m = hx.bestMetric
                     if m > 0 {
                         hadHistory = true
                         historicalBest = max(historicalBest, m)
                     }
                 }
             }
-            if hadHistory && currentMax > historicalBest {
-                results.append(PRRecord(exercise: ex.name, weight: currentMax, previous: historicalBest))
+            if hadHistory && currentBest > historicalBest {
+                results.append(PRRecord(
+                    exercise: ex.name,
+                    value: currentBest,
+                    previous: historicalBest,
+                    kind: ex.kind
+                ))
             }
         }
         return results

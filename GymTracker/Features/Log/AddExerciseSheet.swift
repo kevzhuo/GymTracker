@@ -5,7 +5,21 @@ struct AddExerciseSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Exercise.name) private var allExercises: [Exercise]
     @State private var name: String = ""
-    var onAdd: (String) -> Void
+    /// Nil until the user touches the picker, which lets the caller fall back to
+    /// however this exercise was logged last time.
+    @State private var pickedKind: ExerciseKind?
+    var onAdd: (String, ExerciseKind?) -> Void
+
+    /// Kind used by the most recent exercise with this exact name, so the picker
+    /// reflects what the user will actually get if they don't change it.
+    private var inferredKind: ExerciseKind {
+        let key = name.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !key.isEmpty else { return .weighted }
+        let match = allExercises.first {
+            $0.name.trimmingCharacters(in: .whitespaces).lowercased() == key
+        }
+        return match?.kind ?? .weighted
+    }
 
     private var suggestions: [String] {
         let distinct = Set(allExercises.map { $0.name.trimmingCharacters(in: .whitespaces) })
@@ -37,6 +51,21 @@ struct AddExerciseSheet: View {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .strokeBorder(Theme.strokeStrong, lineWidth: 1)
                         )
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Measured by")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.textTertiary)
+                        Picker("Measured by", selection: Binding(
+                            get: { pickedKind ?? inferredKind },
+                            set: { pickedKind = $0 }
+                        )) {
+                            ForEach(ExerciseKind.allCases) { kind in
+                                Text(kind.label).tag(kind)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
 
                     if !suggestions.isEmpty {
                         Text("Recent")
@@ -73,7 +102,7 @@ struct AddExerciseSheet: View {
                     PrimaryButton(title: "Add exercise", systemImage: "plus") {
                         let trimmed = name.trimmingCharacters(in: .whitespaces)
                         guard !trimmed.isEmpty else { return }
-                        onAdd(trimmed)
+                        onAdd(trimmed, pickedKind)
                         dismiss()
                     }
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)

@@ -58,6 +58,7 @@
 		BF0000000000000000000044 /* WorkoutFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000044 /* WorkoutFactory.swift */; };
 		BF0000000000000000000045 /* SessionStarter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000045 /* SessionStarter.swift */; };
 		BF0000000000000000000046 /* StartSessionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000046 /* StartSessionSheet.swift */; };
+		BF0000000000000000000047 /* ExerciseHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000047 /* ExerciseHeader.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -114,6 +115,7 @@
 		FR0000000000000000000044 /* WorkoutFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutFactory.swift; sourceTree = "<group>"; };
 		FR0000000000000000000045 /* SessionStarter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStarter.swift; sourceTree = "<group>"; };
 		FR0000000000000000000046 /* StartSessionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartSessionSheet.swift; sourceTree = "<group>"; };
+		FR0000000000000000000047 /* ExerciseHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseHeader.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -246,6 +248,7 @@
 				FR0000000000000000000016 /* SetRow.swift */,
 				FR0000000000000000000045 /* SessionStarter.swift */,
 				FR0000000000000000000046 /* StartSessionSheet.swift */,
+				FR0000000000000000000047 /* ExerciseHeader.swift */,
 			);
 			path = Log;
 			sourceTree = "<group>";
@@ -417,6 +420,7 @@
 				BF0000000000000000000044 /* WorkoutFactory.swift in Sources */,
 				BF0000000000000000000045 /* SessionStarter.swift in Sources */,
 				BF0000000000000000000046 /* StartSessionSheet.swift in Sources */,
+				BF0000000000000000000047 /* ExerciseHeader.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

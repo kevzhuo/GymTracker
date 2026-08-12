@@ -5,18 +5,21 @@ struct ExerciseChart: View {
     struct Point: Identifiable {
         let id = UUID()
         let date: Date
-        let maxWeight: Double
+        /// Best value that session, in the exercise kind's stored units:
+        /// pounds, reps, or seconds.
+        let value: Double
     }
 
     let points: [Point]
     let accent: Color
-    /// Display unit. `Point.maxWeight` stays canonical (pounds); we convert at the
-    /// plotting boundary so the Y-axis matches the unit-formatted numbers around it.
-    var unit: WeightUnit = .lb
+    /// Converts a stored value into the number to plot. Supplied by the caller
+    /// because only it knows the exercise kind — weights need converting to the
+    /// display unit, reps and seconds are plotted as-is.
+    var formatValue: (Double) -> Double = { $0 }
 
     var body: some View {
         Chart(points) { p in
-            let value = unit.fromPounds(p.maxWeight)
+            let value = formatValue(p.value)
             AreaMark(
                 x: .value("Date", p.date),
                 y: .value("Max", value)

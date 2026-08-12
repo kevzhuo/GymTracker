@@ -7,35 +7,40 @@ struct ProgressTabView: View {
     @State private var selectedName: String?
     @ScaledMetric(relativeTo: .largeTitle) private var heroNumeral: CGFloat = 34
 
-    private var exerciseNames: [String] {
-        let names = Set(exercises.map { normalize($0.name) }).sorted()
-        return Array(names)
+    /// Only exercises belonging to a saved workout. An in-progress session
+    /// shouldn't move the chart until it's finished.
+    private var loggedExercises: [Exercise] {
+        exercises.filter { $0.workout?.isFinished == true }
     }
 
-    private var points: [ExerciseChart.Point] {
-        guard let key = selectedName else { return [] }
-        let matching = exercises.filter { normalize($0.name) == key }
-        let grouped = Dictionary(grouping: matching) { ex -> Date in
+    private var exerciseNames: [String] {
+        Array(Set(loggedExercises.map { normalize($0.name) })).sorted()
+    }
+
+    /// Everything the chart and stats need, computed once per render instead of
+    /// regrouping the whole history separately for each statistic.
+    private struct Series {
+        let points: [ExerciseChart.Point]
+        let kind: ExerciseKind
+    }
+
+    private var series: Series {
+        guard let key = selectedName else { return Series(points: [], kind: .weighted) }
+        let matching = loggedExercises.filter { normalize($0.name) == key }
+        // The most recent logging wins if the exercise changed kind over time.
+        let kind = matching
+            .max { ($0.workout?.date ?? .distantPast) < ($1.workout?.date ?? .distantPast) }?
+            .kind ?? .weighted
+
+        let grouped = Dictionary(grouping: matching.filter { $0.kind == kind }) { ex -> Date in
             (ex.workout?.date ?? .distantPast).startOfDay
         }
-        return grouped
+        let points = grouped
             .map { (date, group) in
-                let max = group.flatMap { $0.sets }.map(\.weight).max() ?? 0
-                return ExerciseChart.Point(date: date, maxWeight: max)
+                ExerciseChart.Point(date: date, value: group.map(\.bestMetric).max() ?? 0)
             }
             .sorted { $0.date < $1.date }
-    }
-
-    private var bestEver: Double {
-        points.map(\.maxWeight).max() ?? 0
-    }
-
-    private var lastValue: Double {
-        points.last?.maxWeight ?? 0
-    }
-
-    private var firstValue: Double {
-        points.first?.maxWeight ?? 0
+        return Series(points: points, kind: kind)
     }
 
     var body: some View {
@@ -54,9 +59,10 @@ struct ProgressTabView: View {
                             }
                         } else {
                             picker
-                            if let _ = selectedName {
-                                chartCard
-                                statsRow
+                            if selectedName != nil {
+                                let s = series
+                                chartCard(s)
+                                statsRow(s)
                             }
                         }
                     }
@@ -93,26 +99,27 @@ struct ProgressTabView: View {
         }
     }
 
-    private var chartCard: some View {
+    private func chartCard(_ s: Series) -> some View {
         GTCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Max weight")
+                        Text(s.kind.metricLabel)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Theme.textTertiary)
-                        Text(unit.formatted(lastValue))
+                        Text(format(s.points.last?.value ?? 0, kind: s.kind))
                             .font(Theme.display(heroNumeral, weight: .semibold))
                             .foregroundStyle(Theme.textPrimary)
                             .minimumScaleFactor(0.7)
                             .lineLimit(1)
                     }
                     Spacer()
-                    deltaPill
+                    deltaPill(s)
                 }
 
-                if points.count >= 2 {
-                    ExerciseChart(points: points, accent: Theme.accent, unit: unit)
+                if s.points.count >= 2 {
+                    ExerciseChart(points: s.points, accent: Theme.accent,
+                                  formatValue: { plotValue($0, kind: s.kind) })
                 } else {
                     VStack(spacing: 8) {
                         Image(systemName: "waveform.path")
@@ -130,22 +137,23 @@ struct ProgressTabView: View {
         }
     }
 
-    private var statsRow: some View {
-        HStack(spacing: 12) {
-            StatTile(title: "Best", value: unit.formatted(bestEver), icon: "trophy.fill")
-            StatTile(title: "Sessions", value: "\(points.count)", icon: "calendar")
-            StatTile(title: "From start", value: deltaText, icon: "arrow.up.right")
+    private func statsRow(_ s: Series) -> some View {
+        let best = s.points.map(\.value).max() ?? 0
+        return HStack(spacing: 12) {
+            StatTile(title: "Best", value: format(best, kind: s.kind), icon: "trophy.fill")
+            StatTile(title: "Sessions", value: "\(s.points.count)", icon: "calendar")
+            StatTile(title: "From start", value: deltaText(s), icon: "arrow.up.right")
         }
     }
 
-    private var deltaPill: some View {
-        let delta = lastValue - firstValue
+    private func deltaPill(_ s: Series) -> some View {
+        let delta = delta(s)
         let isUp = delta >= 0
         let color = isUp ? Theme.success : Theme.danger
         return HStack(spacing: 4) {
             Image(systemName: isUp ? "arrow.up.right" : "arrow.down.right")
                 .font(.caption.weight(.heavy))
-            Text(unit.formatted(abs(delta)))
+            Text(format(abs(delta), kind: s.kind))
                 .font(.subheadline.monospacedDigit().weight(.semibold))
         }
         .foregroundStyle(color)
@@ -154,10 +162,31 @@ struct ProgressTabView: View {
         .background(Capsule().fill(color.opacity(0.16)))
     }
 
-    private var deltaText: String {
-        let delta = lastValue - firstValue
-        let sign = delta >= 0 ? "+" : "−"
-        return "\(sign)\(unit.formatted(abs(delta)))"
+    private func delta(_ s: Series) -> Double {
+        (s.points.last?.value ?? 0) - (s.points.first?.value ?? 0)
+    }
+
+    private func deltaText(_ s: Series) -> String {
+        let d = delta(s)
+        return "\(d >= 0 ? "+" : "−")\(format(abs(d), kind: s.kind))"
+    }
+
+    /// Single place that turns a stored metric into display text. Weights are
+    /// stored in pounds and converted here; reps and seconds are unit-agnostic.
+    private func format(_ value: Double, kind: ExerciseKind) -> String {
+        switch kind {
+        case .weighted: return unit.formatted(value)
+        case .bodyweight:
+            let reps = Int(value)
+            return "\(reps) \(reps == 1 ? "rep" : "reps")"
+        case .duration: return formatSeconds(Int(value))
+        }
+    }
+
+    /// The number the chart plots — pounds converted to the display unit, other
+    /// kinds passed through unchanged.
+    private func plotValue(_ value: Double, kind: ExerciseKind) -> Double {
+        kind == .weighted ? unit.fromPounds(value) : value
     }
 
     private func normalize(_ s: String) -> String {

@@ -46,11 +46,13 @@ struct WorkoutSnapshot {
 
     /// Reconstruct the workout as a new object graph in the given context.
     ///
-    /// Restores a *finished* workout with *completed* sets: undoing a deletion
-    /// has to put the workout back in History, not resurrect it as an
-    /// in-progress session in the Home banner.
-    func restore(into context: ModelContext) {
-        let workout = Workout(date: date, notes: notes, isFinished: true, category: category)
+    /// Defaults to restoring a *finished* workout: undoing a History deletion has
+    /// to put the workout back in History, not resurrect it as an in-progress
+    /// session in the Home banner. Pass `isFinished: false` to undo discarding a
+    /// live session, which should return to the banner. Per-set completion is
+    /// preserved either way.
+    func restore(into context: ModelContext, isFinished: Bool = true) {
+        let workout = Workout(date: date, notes: notes, isFinished: isFinished, category: category)
         context.insert(workout)
         for ex in exercises {
             let newEx = Exercise(name: ex.name, order: ex.order, kind: ex.kind, workout: workout)

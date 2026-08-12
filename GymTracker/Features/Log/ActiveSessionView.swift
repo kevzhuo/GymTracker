@@ -10,7 +10,10 @@ struct ActiveSessionView: View {
 
     @Bindable var workout: Workout
     var mode: SessionMode = .active
-    @Query(sort: \Workout.date, order: .reverse) private var allWorkouts: [Workout]
+    /// Finished workouts only — an in-progress session (this one, or one
+    /// abandoned earlier) must not feed its own "last time" hints or PR baseline.
+    @Query(filter: #Predicate<Workout> { $0.isFinished },
+           sort: \Workout.date, order: .reverse) private var allWorkouts: [Workout]
     @Query(sort: \WorkoutCategory.createdAt) private var categories: [WorkoutCategory]
 
     @AppStorage("weightUnit") private var unit: WeightUnit = .lb
@@ -380,6 +383,11 @@ struct ActiveSessionView: View {
     /// Only compares against history of the *same* kind, so switching an exercise
     /// from weighted to bodyweight doesn't manufacture a bogus record.
     private func detectPRs() -> [PRRecord] {
+        // `finishWorkout` flips `isFinished` before calling this, so the session
+        // now satisfies `allWorkouts`' predicate and can appear in its own
+        // history. The `w.id != currentId` guards below are load-bearing: without
+        // them the current best becomes part of `historicalBest` and no PR ever
+        // fires again. Don't "simplify" them away.
         let currentId = workout.id
         var results: [PRRecord] = []
         for ex in workout.exercises {

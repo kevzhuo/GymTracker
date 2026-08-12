@@ -84,9 +84,14 @@ struct CategoryListView: View {
         }
     }
 
+    /// Counts saved workouts only — an in-progress session isn't history yet.
+    private func finishedCount(_ category: WorkoutCategory) -> Int {
+        category.workouts.filter(\.isFinished).count
+    }
+
     private var confirmationText: String {
         guard let c = pendingDelete else { return "" }
-        let count = c.workouts.count
+        let count = finishedCount(c)
         if count == 0 { return "Delete “\(c.name)”?" }
         return "Delete “\(c.name)”? \(count) workout\(count == 1 ? "" : "s") will lose this category but stay in History."
     }
@@ -101,7 +106,7 @@ struct CategoryListView: View {
                     Text(category.name)
                         .font(.headline)
                         .foregroundStyle(Theme.textPrimary)
-                    Text("\(category.workouts.count) workout\(category.workouts.count == 1 ? "" : "s")")
+                    Text("\(finishedCount(category)) workout\(finishedCount(category) == 1 ? "" : "s")")
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                 }

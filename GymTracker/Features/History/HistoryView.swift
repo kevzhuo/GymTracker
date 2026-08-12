@@ -3,7 +3,10 @@ import SwiftData
 
 struct HistoryView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
+    /// Finished workouts only. An in-progress session lives in the Home resume
+    /// banner until it's saved.
+    @Query(filter: #Predicate<Workout> { $0.isFinished },
+           sort: \Workout.date, order: .reverse) private var workouts: [Workout]
     @Query(sort: \WorkoutCategory.createdAt) private var categories: [WorkoutCategory]
     @State private var selectedCategory: WorkoutCategory?
     @State private var searchText: String = ""

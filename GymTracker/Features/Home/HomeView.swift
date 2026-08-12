@@ -3,7 +3,15 @@ import SwiftData
 
 struct HomeView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
+    /// Finished workouts only — an abandoned session must not extend the streak
+    /// or paint a square on the heatmap.
+    @Query(filter: #Predicate<Workout> { $0.isFinished },
+           sort: \Workout.date, order: .reverse) private var workouts: [Workout]
+
+    /// Sessions started but never finished. Surfaced as a resume banner so an
+    /// interrupted workout is recoverable instead of stranded.
+    @Query(filter: #Predicate<Workout> { !$0.isFinished },
+           sort: \Workout.date, order: .reverse) private var unfinished: [Workout]
 
     struct DaySelection: Identifiable {
         let date: Date
@@ -21,6 +29,7 @@ struct HomeView: View {
     @State private var navWorkout: Workout?
     @State private var pendingLog: PendingLog?
     @State private var activeWorkout: Workout?
+    @State private var undo: UndoToast?
     @ScaledMetric(relativeTo: .largeTitle) private var streakNumeral: CGFloat = 48
 
     var body: some View {
@@ -31,6 +40,7 @@ struct HomeView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         header
+                        sessionCallToAction
                         heatmapCard
                         recentSection
                     }
@@ -40,6 +50,7 @@ struct HomeView: View {
             }
             .navigationTitle("GymTracker")
             .navigationBarTitleDisplayMode(.large)
+            .undoToast($undo)
             .sheet(item: $selection) { sel in
                 DayDetailSheet(
                     date: sel.date,
@@ -133,6 +144,149 @@ struct HomeView: View {
         return count == 0
             ? "No sessions this week — time to move"
             : "\(count) \(count == 1 ? "session" : "sessions") this week"
+    }
+
+    /// One slot, two jobs: recover an interrupted session, or start a new one.
+    /// Home previously had no way to begin a workout at all.
+    @ViewBuilder
+    private var sessionCallToAction: some View {
+        if let session = unfinished.first {
+            resumeBanner(session)
+        } else if let last = workouts.first {
+            repeatButton(last)
+        }
+    }
+
+    private func resumeBanner(_ session: Workout) -> some View {
+        GTCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    CategoryAvatar(
+                        emoji: session.category?.emoji ?? "🏋️",
+                        colorHex: session.category?.colorHex ?? "#E8B04B",
+                        size: 44,
+                        shape: .roundedRect
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Session in progress")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.accent)
+                        Text(session.category?.name ?? "Workout")
+                            .font(.headline)
+                            .foregroundStyle(Theme.textPrimary)
+                        Text(sessionSummary(session))
+                            .font(.caption)
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                    Spacer()
+                }
+                HStack(spacing: 10) {
+                    Button {
+                        Haptics.impact(.medium)
+                        activeWorkout = session
+                    } label: {
+                        Text("Resume")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Color(hex: "#241B07"))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Capsule().fill(Theme.accent))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        discard(session)
+                    } label: {
+                        Text("Discard")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                            .padding(.vertical, 10)
+                            .padding(.horizontal, 18)
+                            .background(Capsule().fill(Theme.surfaceElevated))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .strokeBorder(Theme.accent.opacity(0.3), lineWidth: 1)
+        )
+    }
+
+    private func repeatButton(_ last: Workout) -> some View {
+        Button {
+            Haptics.impact(.medium)
+            repeatWorkout(last)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.headline)
+                    .foregroundStyle(Theme.accent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Repeat \(last.category?.name ?? "last workout")")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(sessionSummary(last))
+                        .font(.caption)
+                        .foregroundStyle(Theme.textTertiary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .padding(.vertical, 12)
+            .padding(.horizontal, 14)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .fill(Theme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .strokeBorder(Theme.stroke, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.pressable)
+    }
+
+    private func sessionSummary(_ workout: Workout) -> String {
+        let exercises = workout.exercises.count
+        let sets = workout.totalSets
+        if exercises == 0 { return "Nothing logged yet" }
+        return "\(exercises) \(exercises == 1 ? "exercise" : "exercises") · \(sets) \(sets == 1 ? "set" : "sets")"
+    }
+
+    private func discard(_ session: Workout) {
+        Haptics.impact(.medium)
+        let snapshot = WorkoutSnapshot(session)
+        withAnimation { context.delete(session) }
+        try? context.save()
+        undo = UndoToast(message: "Session discarded") {
+            // Restores as an unfinished session so it returns to this banner
+            // rather than jumping into History as a completed workout.
+            snapshot.restore(into: context, isFinished: false)
+        }
+    }
+
+    /// Start a fresh session pre-filled with the previous workout's structure —
+    /// same exercises and weights, nothing marked done yet.
+    private func repeatWorkout(_ source: Workout) {
+        let new = Workout(date: .now, isFinished: false, category: source.category)
+        context.insert(new)
+        for ex in source.exercises.sorted(by: { $0.order < $1.order }) {
+            let newEx = Exercise(name: ex.name, order: ex.order, kind: ex.kind, workout: new)
+            context.insert(newEx)
+            new.exercises.append(newEx)
+            for set in ex.sortedSets {
+                let newSet = ExerciseSet(reps: set.reps, weight: set.weight, order: set.order,
+                                         seconds: set.seconds, isDone: false, exercise: newEx)
+                context.insert(newSet)
+                newEx.sets.append(newSet)
+            }
+        }
+        try? context.save()
+        activeWorkout = new
     }
 
     private var heatmapCard: some View {

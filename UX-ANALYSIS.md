@@ -7,7 +7,9 @@
 > still compares a single best value per exercise. Everything in Tiers 2 and 3
 > is untouched.
 
-A read of all 46 Swift files (~4,100 LOC) in `GymTracker/`. The findings below were derived from source rather than from using the app, so the aesthetic section is a read of `Theme.swift` and the view styling rather than a look at pixels. (The shipped work above was later verified against a running simulator.)
+A read of all 46 Swift files (~4,100 LOC) in `GymTracker/`. The findings below were derived from source rather than from using the app, so the aesthetic section is a read of `Theme.swift` and the view styling rather than a look at pixels.
+
+**What was verified on a simulator after the work landed:** schema migration against a store written by the previous build (all rows preserved; `isFinished`, `isDone`, `kind` defaulted correctly), app launch and Home rendering, unfinished sessions excluded from the streak and heatmap, and set rows correctly starting unchecked with a carried-forward weight. **Not exercised** — tap automation was unavailable, so these rest on the build alone: backdated logging end to end, pruning at finish, export output, inline rename persistence, and duration/bodyweight field entry. The manual checklist is in the plan file.
 
 The app is in good shape: coherent warm-gold editorial theme, a real spacing/radius scale, shared components instead of copy-paste, thoughtful accessibility labels, and genuinely nice touches (the "Last: 8 × 135 lb · tap to use" hint, undo toasts, the PR celebration). The findings below are about what the app *can't* do yet, not about sloppiness.
 

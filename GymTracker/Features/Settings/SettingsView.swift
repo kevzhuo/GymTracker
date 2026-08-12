@@ -1,0 +1,134 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @AppStorage("weightUnit") private var unit: WeightUnit = .lb
+    @AppStorage("hapticsEnabled") private var hapticsEnabled: Bool = true
+
+    private var appVersion: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        return "\(version) (\(build))"
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                GymBackground()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        sectionLabel("Workout")
+                        NavigationLink {
+                            CategoryListView()
+                        } label: {
+                            settingsRow(
+                                icon: "tag.fill",
+                                tint: Theme.accent,
+                                title: "Categories",
+                                subtitle: "Create, edit, delete"
+                            )
+                        }
+                        .buttonStyle(.pressable)
+                        NavigationLink {
+                            TemplateListView()
+                        } label: {
+                            settingsRow(
+                                icon: "doc.on.doc.fill",
+                                tint: Color(hex: "#5A7FC9"),
+                                title: "Templates",
+                                subtitle: "Reusable session blueprints"
+                            )
+                        }
+                        .buttonStyle(.pressable)
+
+                        sectionLabel("Preferences")
+                        preferencesCard
+
+                        sectionLabel("About")
+                        GTCard(padding: 16) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                HStack {
+                                    Image(systemName: "dumbbell.fill")
+                                        .foregroundStyle(Theme.accent)
+                                    Text("GymTracker")
+                                        .font(.headline)
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Spacer()
+                                    Text("v\(appVersion)")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(Theme.textTertiary)
+                                }
+                                Text("On-device only. No accounts, no tracking, no cloud.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.textSecondary)
+                            }
+                        }
+                    }
+                    .padding(20)
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.large)
+        }
+    }
+
+    private var preferencesCard: some View {
+        GTCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Units")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                    Picker("Units", selection: $unit) {
+                        ForEach(WeightUnit.allCases) { u in
+                            Text(u.label).tag(u)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Divider().overlay(Theme.stroke)
+
+                Toggle(isOn: $hapticsEnabled) {
+                    Text("Haptics")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                }
+                .tint(Theme.accent)
+            }
+        }
+    }
+
+    private func sectionLabel(_ s: String) -> some View {
+        Text(s.uppercased())
+            .font(.caption.weight(.bold))
+            .foregroundStyle(Theme.textTertiary)
+            .padding(.leading, 4)
+            .padding(.top, 4)
+    }
+
+    private func settingsRow(icon: String, tint: Color, title: String, subtitle: String) -> some View {
+        GTCard(padding: 14) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(tint.opacity(0.18))
+                        .frame(width: 38, height: 38)
+                    Image(systemName: icon)
+                        .foregroundStyle(tint)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+        }
+    }
+}

@@ -1,0 +1,95 @@
+import SwiftUI
+import SwiftData
+
+struct AddExerciseSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \Exercise.name) private var allExercises: [Exercise]
+    @State private var name: String = ""
+    var onAdd: (String) -> Void
+
+    private var suggestions: [String] {
+        let distinct = Set(allExercises.map { $0.name.trimmingCharacters(in: .whitespaces) })
+            .filter { !$0.isEmpty }
+        if name.isEmpty { return Array(distinct.sorted()).prefix(8).map { $0 } }
+        let q = name.lowercased()
+        return distinct.filter { $0.lowercased().contains(q) }.sorted().prefix(8).map { $0 }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Theme.background.ignoresSafeArea()
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Exercise name")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.textTertiary)
+                        .padding(.top, 8)
+
+                    TextField("Bench Press", text: $name)
+                        .font(.title2.weight(.semibold))
+                        .padding(.vertical, 14)
+                        .padding(.horizontal, 16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Theme.surface)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(Theme.strokeStrong, lineWidth: 1)
+                        )
+
+                    if !suggestions.isEmpty {
+                        Text("Recent")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.textTertiary)
+                        ScrollView {
+                            VStack(spacing: 8) {
+                                ForEach(suggestions, id: \.self) { s in
+                                    Button {
+                                        name = s
+                                    } label: {
+                                        HStack {
+                                            Image(systemName: "clock.arrow.circlepath")
+                                                .foregroundStyle(Theme.textTertiary)
+                                            Text(s)
+                                                .foregroundStyle(Theme.textPrimary)
+                                            Spacer()
+                                        }
+                                        .padding(.vertical, 10)
+                                        .padding(.horizontal, 14)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .fill(Theme.surface)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer()
+
+                    PrimaryButton(title: "Add exercise", systemImage: "plus") {
+                        let trimmed = name.trimmingCharacters(in: .whitespaces)
+                        guard !trimmed.isEmpty else { return }
+                        onAdd(trimmed)
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .opacity(name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.5 : 1)
+                }
+                .padding(20)
+            }
+            .navigationTitle("New Exercise")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { dismiss() }
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+        }
+        .presentationBackground(Theme.background)
+    }
+}

@@ -153,7 +153,7 @@ The theme is genuinely good — warm off-black `#0E0C0A`, warm white `#F6F1E7`, 
 
 **Home's "Recent" section duplicates History exactly.** Same `WorkoutRowCard`, same information. It's five rows of screen real estate that add nothing over the "See all" link. Either make those cards richer (volume, duration, PR badge, "vs last time" delta) or replace the section with something Home-specific: this week's ring, a muscle-group balance bar, or the resume/repeat CTA from Tier 1.
 
-**The heatmap encodes category but not effort.** Every training day is full-saturation regardless of whether you did 3 sets or 30. GitHub's graph works because intensity carries meaning. Modulating opacity by volume (or set count) relative to your rolling average would make the calendar informative at a glance instead of merely present. It also needs a small legend — right now the color language is undocumented in the UI.
+**The heatmap encodes category but not effort.** Every training day is full-saturation regardless of whether you did 3 sets or 30. GitHub's graph works because intensity carries meaning. Modulating opacity by volume (or set count) relative to your rolling average would make the calendar informative at a glance instead of merely present. ~~It also needs a small legend — right now the color language is undocumented in the UI.~~ — the legend is ✅ shipped (scoped to the categories present in the visible range, plus "Multiple" and "Rest"); the intensity ramp is still open.
 
 **Elevation is uniform.** Every `GTCard` carries the same `shadow(radius: 24, y: 8, black 0.4)`, and cards are used for everything — headers, list rows, stat groups, form sections. When everything floats, nothing does. I'd flatten list rows to a surface fill with a hairline border and reserve the shadow for genuinely elevated things (the undo toast, the PR overlay).
 
@@ -181,7 +181,7 @@ The fix for all of them is the same shape: cache the derived maps in `@State`, r
 
 ## Small fixes
 
-- Home says "Last 52 weeks" (`HomeView.swift:124`) but `HeatmapView.weeksToShow = 53` (`:13`).
+- ~~Home says "Last 52 weeks" (`HomeView.swift:124`) but `HeatmapView.weeksToShow = 53` (`:13`).~~ ✅ Shipped — the range is now user-selectable (3M / 6M / 1Y) and both the grid and the summary line read the same `HeatmapRange`, so the two can't disagree again.
 - `finishWorkout()` overwrites `workout.date = .now` (`:398`), so a session records its *finish* time. Combined with the absence of any duration field on `Workout`, session length is unrecoverable — even retroactively. Worth noting the README already advertises "a running timer shows session elapsed time," which the code doesn't do; adding it properly means a schema change (`startedAt` + `finishedAt`), not a UI tweak.
 - Adding the same exercise twice in one session creates two independent blocks, and `lastTimeByExercise` only resolves the first occurrence — the second gets no hint.
 - Deleting a category nullifies the link on past workouts, which is safe but lossy: those sessions become generic "Workout 🏋️" forever. A "reassign to…" option in the delete dialog would preserve the history.

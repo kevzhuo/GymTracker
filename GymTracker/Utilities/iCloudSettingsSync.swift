@@ -9,7 +9,7 @@ import Foundation
 enum SettingsSync {
     /// Keys to keep in sync. `didSeedStarters` is included so the one-time starter
     /// seed doesn't run again on a second device (see `SampleData.seedIfNeeded`).
-    static let keys = ["weightUnit", "bodyWeightLb", "hapticsEnabled", "didSeedStarters"]
+    static let keys = ["weightUnit", "bodyWeightLb", "hapticsEnabled", "heatmapRange", "didSeedStarters"]
 
     private static let coordinator = Coordinator()
 

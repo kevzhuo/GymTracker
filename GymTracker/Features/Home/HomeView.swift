@@ -32,6 +32,15 @@ struct HomeView: View {
     @State private var undo: UndoToast?
     @ScaledMetric(relativeTo: .largeTitle) private var streakNumeral: CGFloat = 48
 
+    /// How far back the heatmap looks. Persisted, so the choice survives a relaunch.
+    @AppStorage("heatmapRange") private var heatmapRange: HeatmapRange = .year
+
+    /// The one "now" this screen uses — the streak, the week line and the heatmap
+    /// all read it. Held in state rather than recomputed from `Date()` inside the
+    /// body so a session left open across midnight actually rolls over.
+    @State private var today: Date = Date().startOfDay
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -50,6 +59,18 @@ struct HomeView: View {
             }
             .navigationTitle("GymTracker")
             .navigationBarTitleDisplayMode(.large)
+            // Fires while the app is running; the scenePhase pass covers a day
+            // that turned over while it was backgrounded.
+            .onReceive(
+                NotificationCenter.default
+                    .publisher(for: .NSCalendarDayChanged)
+                    .receive(on: RunLoop.main)   // not guaranteed to arrive on main
+            ) { _ in
+                refreshToday()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { refreshToday() }
+            }
             .undoToast($undo)
             .sheet(item: $selection) { sel in
                 DayDetailSheet(
@@ -81,19 +102,20 @@ struct HomeView: View {
         }
     }
 
+    /// Re-reads the clock. Guarded: assigning an equal value to `@State` still
+    /// invalidates the view, and this runs on every foreground.
+    private func refreshToday() {
+        let start = Date().startOfDay
+        if start != today { today = start }
+    }
+
     private var streak: Int {
         let days = Set(workouts.map { $0.date.startOfDay })
         // Today isn't over yet, so a not-yet-logged today shouldn't break a streak:
         // if there's no workout today, count back from yesterday. The streak only
         // ends once a full day passes with nothing logged.
-        let today = Date().startOfDay
-        var cursor = days.contains(today) ? today : today.adding(days: -1)
-        var count = 0
-        while days.contains(cursor) {
-            count += 1
-            cursor = cursor.adding(days: -1)
-        }
-        return count
+        let from = days.contains(today) ? today : today.adding(days: -1)
+        return HeatmapCalendar.streak(in: days, endingAt: from)
     }
 
     private var header: some View {
@@ -135,7 +157,7 @@ struct HomeView: View {
 
     /// Workouts logged in the last 7 days, for a glanceable "this week" line.
     private var weekSummary: String {
-        let cutoff = Date().startOfDay.adding(days: -6)
+        let cutoff = today.adding(days: -6)
         let count = Set(
             workouts
                 .map { $0.date.startOfDay }
@@ -292,17 +314,15 @@ struct HomeView: View {
     private var heatmapCard: some View {
         GTCard {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Activity")
-                        .font(.headline)
-                        .foregroundStyle(Theme.textPrimary)
-                    Spacer()
-                    Text("Last 52 weeks")
-                        .font(.caption)
-                        .foregroundStyle(Theme.textTertiary)
-                }
+                Text("Activity")
+                    .font(.headline)
+                    .foregroundStyle(Theme.textPrimary)
+                rangePicker
                 HeatmapView(
                     workouts: workouts,
+                    weeks: heatmapRange.weeks,
+                    today: today,
+                    rangeLabel: heatmapRange.longLabel,
                     onDayTap: { day, dayWorkouts in
                         selection = DaySelection(date: day, workouts: dayWorkouts)
                     },
@@ -312,6 +332,25 @@ struct HomeView: View {
                     }
                 )
             }
+        }
+    }
+
+    /// Its own row rather than trailing the title: at large Dynamic Type three
+    /// chips alone are wider than the card.
+    private var rangePicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(HeatmapRange.allCases) { range in
+                    SelectableChip(
+                        label: range.chipLabel,
+                        isSelected: heatmapRange == range,
+                        accessibilityLabel: "Last \(range.longLabel)"
+                    ) {
+                        withAnimation(.spring(response: 0.3)) { heatmapRange = range }
+                    }
+                }
+            }
+            .padding(.trailing, 4)
         }
     }
 

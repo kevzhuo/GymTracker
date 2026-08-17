@@ -7,6 +7,8 @@ struct SelectableChip: View {
     let label: String
     var fillColor: Color = Theme.accent
     let isSelected: Bool
+    /// Spoken form when the visible label is abbreviated ("3M" → "Last 3 months").
+    var accessibilityLabel: String? = nil
     var action: () -> Void
 
     var body: some View {
@@ -23,6 +25,7 @@ struct SelectableChip: View {
                 .overlay(Capsule().strokeBorder(isSelected ? .clear : Theme.strokeStrong, lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel ?? label)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }

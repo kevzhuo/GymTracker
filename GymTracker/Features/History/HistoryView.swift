@@ -8,6 +8,7 @@ struct HistoryView: View {
     @Query(filter: #Predicate<Workout> { $0.isFinished },
            sort: \Workout.date, order: .reverse) private var workouts: [Workout]
     @Query(sort: \WorkoutCategory.createdAt) private var categories: [WorkoutCategory]
+    @State private var activeWorkout: Workout?
     @State private var selectedCategory: WorkoutCategory?
     @State private var searchText: String = ""
     @State private var undo: UndoToast?
@@ -69,7 +70,8 @@ struct HistoryView: View {
                                 }
                                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                     Button {
-                                        duplicate(workout)
+                                        Haptics.impact(.medium)
+                                        activeWorkout = WorkoutFactory.repeatSession(workout, in: context)
                                     } label: {
                                         Label("Repeat", systemImage: "arrow.triangle.2.circlepath")
                                     }
@@ -85,6 +87,9 @@ struct HistoryView: View {
             .navigationTitle("History")
             .navigationDestination(for: Workout.self) { workout in
                 WorkoutDetailView(workout: workout)
+            }
+            .navigationDestination(item: $activeWorkout) { workout in
+                ActiveSessionView(workout: workout)
             }
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic),
                         prompt: "Search exercises or notes")
@@ -135,25 +140,5 @@ struct HistoryView: View {
         undo = UndoToast(message: "Workout deleted") {
             snapshot.restore(into: context)
         }
-    }
-
-    private func duplicate(_ workout: Workout) {
-        Haptics.notify(.success)
-        // A completed copy, not a live session: it lands in History straight
-        // away, so the workout is finished and its sets are marked done.
-        let new = Workout(date: .now, notes: "", isFinished: true, category: workout.category)
-        context.insert(new)
-        for ex in workout.exercises.sorted(by: { $0.order < $1.order }) {
-            let newEx = Exercise(name: ex.name, order: ex.order, kind: ex.kind, workout: new)
-            context.insert(newEx)
-            new.exercises.append(newEx)
-            for set in ex.sortedSets {
-                let newSet = ExerciseSet(reps: set.reps, weight: set.weight, order: set.order,
-                                         seconds: set.seconds, isDone: true, exercise: newEx)
-                context.insert(newSet)
-                newEx.sets.append(newSet)
-            }
-        }
-        try? context.save()
     }
 }

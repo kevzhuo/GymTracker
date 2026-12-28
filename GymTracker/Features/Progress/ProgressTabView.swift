@@ -17,32 +17,6 @@ struct ProgressTabView: View {
         Array(Set(loggedExercises.map { normalize($0.name) })).sorted()
     }
 
-    /// Everything the chart and stats need, computed once per render instead of
-    /// regrouping the whole history separately for each statistic.
-    private struct Series {
-        let points: [ExerciseChart.Point]
-        let kind: ExerciseKind
-    }
-
-    private var series: Series {
-        guard let key = selectedName else { return Series(points: [], kind: .weighted) }
-        let matching = loggedExercises.filter { normalize($0.name) == key }
-        // The most recent logging wins if the exercise changed kind over time.
-        let kind = matching
-            .max { ($0.workout?.date ?? .distantPast) < ($1.workout?.date ?? .distantPast) }?
-            .kind ?? .weighted
-
-        let grouped = Dictionary(grouping: matching.filter { $0.kind == kind }) { ex -> Date in
-            (ex.workout?.date ?? .distantPast).startOfDay
-        }
-        let points = grouped
-            .map { (date, group) in
-                ExerciseChart.Point(date: date, value: group.map(\.bestMetric).max() ?? 0)
-            }
-            .sorted { $0.date < $1.date }
-        return Series(points: points, kind: kind)
-    }
-
     var body: some View {
         NavigationStack {
             ZStack {
@@ -59,8 +33,10 @@ struct ProgressTabView: View {
                             }
                         } else {
                             picker
-                            if selectedName != nil {
-                                let s = series
+                            if let selectedName {
+                                let s = ExerciseProgress(entries: loggedExercises.filter {
+                                    normalize($0.name) == selectedName
+                                })
                                 chartCard(s)
                                 statsRow(s)
                             }
@@ -75,7 +51,7 @@ struct ProgressTabView: View {
                 if selectedName == nil { selectedName = exerciseNames.first }
             }
             .onChange(of: exerciseNames) { _, new in
-                if let s = selectedName, !new.contains(s) { selectedName = new.first }
+                if !new.contains(selectedName ?? "") { selectedName = new.first }
             }
         }
     }
@@ -99,7 +75,7 @@ struct ProgressTabView: View {
         }
     }
 
-    private func chartCard(_ s: Series) -> some View {
+    private func chartCard(_ s: ExerciseProgress) -> some View {
         GTCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
@@ -125,7 +101,7 @@ struct ProgressTabView: View {
                         Image(systemName: "waveform.path")
                             .font(.largeTitle)
                             .foregroundStyle(Theme.textTertiary)
-                        Text("Log this exercise across at least two sessions to see a trend.")
+                        Text("Log this exercise on two different days to see a trend.")
                             .font(.subheadline)
                             .multilineTextAlignment(.center)
                             .foregroundStyle(Theme.textSecondary)
@@ -137,16 +113,16 @@ struct ProgressTabView: View {
         }
     }
 
-    private func statsRow(_ s: Series) -> some View {
+    private func statsRow(_ s: ExerciseProgress) -> some View {
         let best = s.points.map(\.value).max() ?? 0
         return HStack(spacing: 12) {
             StatTile(title: "Best", value: format(best, kind: s.kind), icon: "trophy.fill")
-            StatTile(title: "Sessions", value: "\(s.points.count)", icon: "calendar")
+            StatTile(title: "Sessions", value: "\(s.sessionCount)", icon: "calendar")
             StatTile(title: "From start", value: deltaText(s), icon: "arrow.up.right")
         }
     }
 
-    private func deltaPill(_ s: Series) -> some View {
+    private func deltaPill(_ s: ExerciseProgress) -> some View {
         let delta = delta(s)
         let isUp = delta >= 0
         let color = isUp ? Theme.success : Theme.danger
@@ -162,11 +138,11 @@ struct ProgressTabView: View {
         .background(Capsule().fill(color.opacity(0.16)))
     }
 
-    private func delta(_ s: Series) -> Double {
+    private func delta(_ s: ExerciseProgress) -> Double {
         (s.points.last?.value ?? 0) - (s.points.first?.value ?? 0)
     }
 
-    private func deltaText(_ s: Series) -> String {
+    private func deltaText(_ s: ExerciseProgress) -> String {
         let d = delta(s)
         return "\(d >= 0 ? "+" : "−")\(format(abs(d), kind: s.kind))"
     }

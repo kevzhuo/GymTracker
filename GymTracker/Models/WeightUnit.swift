@@ -30,13 +30,20 @@ enum WeightUnit: String, CaseIterable, Identifiable {
         self == .lb ? value : value * Self.poundsPerKilogram
     }
 
+    /// Accept both decimal keypad separators. A cleared field resets the load.
+    func parsePounds(_ text: String) -> Double? {
+        if text.isEmpty || text == "." || text == "," { return 0 }
+        guard let value = Double(text.replacingOccurrences(of: ",", with: ".")) else { return nil }
+        let pounds = toPounds(value)
+        return pounds.isFinite ? pounds : nil
+    }
+
     /// Format a canonical-pounds weight as a bare number in this unit
     /// (no trailing ".0", one decimal otherwise). No unit suffix.
     func format(_ pounds: Double) -> String {
         let v = fromPounds(pounds)
-        return v.truncatingRemainder(dividingBy: 1) == 0
-            ? "\(Int(v))"
-            : String(format: "%.1f", v)
+        if let whole = Int(exactly: v) { return String(whole) }
+        return String(format: "%.1f", v)
     }
 
     /// Format with the unit symbol appended, e.g. "135 lb".

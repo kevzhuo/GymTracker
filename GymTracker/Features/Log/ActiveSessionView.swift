@@ -18,6 +18,9 @@ struct ActiveSessionView: View {
 
     @AppStorage("weightUnit") private var unit: WeightUnit = .lb
 
+    @AppStorage("bodyWeightLb") private var bodyWeightLb: Double = 0
+    @State private var saveIssue: String?
+
     private var isEditing: Bool { mode == .edit }
 
     @State private var showingAddExercise = false
@@ -55,12 +58,17 @@ struct ActiveSessionView: View {
                 .padding(20)
             }
         }
+        .onAppear {
+            // A draft can also be resumed and finished from Home while this
+            // tab is off screen. Never offer to discard a saved workout.
+            if !isEditing && workout.isFinished && prRecords.isEmpty { dismiss() }
+        }
         .navigationTitle(isEditing ? "Edit Workout" : "Active Session")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // Active mode only: a destructive Cancel that discards the new session.
             // Edit mode deliberately omits it so a saved workout can never be deleted here.
-            if !isEditing {
+            if !isEditing && !workout.isFinished {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Cancel", role: .destructive) { showCancelConfirm = true }
                         .foregroundStyle(Theme.danger)
@@ -92,6 +100,13 @@ struct ActiveSessionView: View {
         } message: {
             Text("All of its sets will be removed from this session.")
         }
+        .alert("Workout not saved", isPresented: Binding(
+            get: { saveIssue != nil }, set: { if !$0 { saveIssue = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(saveIssue ?? "")
+        }
         .undoToast($undo)
         .sheet(isPresented: $showingAddExercise) {
             AddExerciseSheet { name, kind in
@@ -109,20 +124,39 @@ struct ActiveSessionView: View {
     }
 
     private var header: some View {
-        GTCard {
-            HStack(spacing: 14) {
-                if let category = workout.category {
-                    CategoryAvatar(emoji: category.emoji, colorHex: category.colorHex, size: 52)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(category.name)
+        let done = workout.completedSets
+        let total = workout.totalSets
+        let volume = workout.totalVolume(bodyWeight: bodyWeightLb, completedOnly: true)
+        return GTCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    CategoryAvatar(emoji: workout.category?.emoji ?? "🏋️",
+                                   colorHex: workout.category?.colorHex ?? "#E8B04B", size: 48)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(workout.category?.name ?? "Workout")
                             .font(.headline)
                             .foregroundStyle(Theme.textPrimary)
-                        Text("\(workout.exercises.count) exercises · \(workout.totalSets) sets")
-                            .font(.subheadline)
+                        Text(total == 0 ? "Add an exercise to begin" : "\(done) of \(total) sets done")
+                            .font(.subheadline.monospacedDigit())
                             .foregroundStyle(Theme.textSecondary)
                     }
+                    Spacer(minLength: 0)
+                    if volume > 0 {
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text("Volume")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                            Text(unit.formatted(volume))
+                                .font(.subheadline.monospacedDigit().bold())
+                                .foregroundStyle(Theme.accent)
+                        }
+                    }
                 }
-                Spacer()
+                if total > 0 {
+                    ProgressView(value: Double(done), total: Double(total))
+                        .tint(done == total ? Theme.success : Theme.accent)
+                        .accessibilityHidden(true)
+                }
             }
         }
     }
@@ -166,14 +200,14 @@ struct ActiveSessionView: View {
     }
 
     @ViewBuilder
-    private func exerciseBlock(_ exercise: Exercise, priorByExercise: [String: [SetRow.Prior]]) -> some View {
+    private func exerciseBlock(_ exercise: Exercise, priorByExercise: [PriorKey: [SetRow.Prior]]) -> some View {
         GTCard {
             VStack(alignment: .leading, spacing: 12) {
                 ExerciseHeader(
                     exercise: exercise,
                     onDelete: { pendingDeleteExercise = exercise }
                 )
-                let priorSets = priorByExercise[normalizedKey(exercise.name)] ?? []
+                let priorSets = priorByExercise[PriorKey(name: normalizedKey(exercise.name), kind: exercise.kind)] ?? []
                 VStack(spacing: 8) {
                     ForEach(Array(exercise.sortedSets.enumerated()), id: \.element.id) { idx, set in
                         let last = idx < priorSets.count ? priorSets[idx] : nil
@@ -212,25 +246,20 @@ struct ActiveSessionView: View {
         name.trimmingCharacters(in: .whitespaces).lowercased()
     }
 
-    /// Map of exercise name → the sets logged the most recent OTHER time that
-    /// exercise was performed with real data, in order. What counts as "real"
-    /// depends on the kind: a weight for weighted work, reps for bodyweight, a
-    /// hold for duration. Skipping empty matches avoids surfacing stale
-    /// template-default rows the user never filled in.
-    ///
-    /// Built in a single pass over `allWorkouts` (already date-descending) so the
-    /// active session doesn't rescan all history once per exercise on every render.
-    private var lastTimeByExercise: [String: [SetRow.Prior]] {
-        let currentId = workout.id
-        var result: [String: [SetRow.Prior]] = [:]
-        for w in allWorkouts where w.id != currentId {
-            // Only the first same-named exercise in a workout counts (mirrors the
-            // previous `first(where:)`); a name resolved by a newer workout is final.
-            var seenThisWorkout = Set<String>()
+    private struct PriorKey: Hashable {
+        let name: String
+        let kind: ExerciseKind
+    }
+
+    /// A timed hold and a weighted exercise can share a name. Only offer
+    /// values that match the fields being edited.
+    private var lastTimeByExercise: [PriorKey: [SetRow.Prior]] {
+        var result: [PriorKey: [SetRow.Prior]] = [:]
+        for w in allWorkouts where w.id != workout.id {
             for ex in w.exercises {
-                let key = normalizedKey(ex.name)
-                guard !key.isEmpty, seenThisWorkout.insert(key).inserted, result[key] == nil else { continue }
-                guard ex.sets.contains(where: { $0.hasData(for: ex.kind) }) else { continue }
+                let key = PriorKey(name: normalizedKey(ex.name), kind: ex.kind)
+                guard !key.name.isEmpty, result[key] == nil,
+                      ex.sets.contains(where: { $0.hasData(for: ex.kind) }) else { continue }
                 result[key] = ex.sortedSets.map {
                     SetRow.Prior(reps: $0.reps, weight: $0.weight, seconds: $0.seconds)
                 }
@@ -273,7 +302,7 @@ struct ActiveSessionView: View {
         context.insert(ex)
         workout.exercises.append(ex)
         // Auto-add first set; pre-fill from last time if available.
-        let prior = lastTimeByExercise[key]?.first
+        let prior = lastTimeByExercise[PriorKey(name: key, kind: resolvedKind)]?.first
         let firstSet = ExerciseSet(
             reps: resolvedKind == .duration ? 0 : (prior?.reps ?? 8),
             weight: 0,
@@ -329,40 +358,25 @@ struct ActiveSessionView: View {
     }
 
     private func finishWorkout() {
-        // Editing a saved workout: keep its original date (the user may have set it
-        // explicitly), never prune, don't re-fire PR celebrations — just save and
-        // close. Pruning here would delete history the user came to correct.
-        if isEditing {
-            try? context.save()
-            Haptics.notify(.success)
-            dismiss()
+        do {
+            if isEditing {
+                // Keep the chosen date and every historical set, even if unchecked.
+                try context.save()
+                Haptics.notify(.success)
+                dismiss()
+                return
+            }
+            guard !workout.isFinished else { return }
+            if let issue = workout.finishIssue {
+                saveIssue = issue
+                return
+            }
+            try WorkoutFactory.finish(workout, in: context)
+        } catch {
+            saveIssue = "Couldn’t save your workout. Please try again."
             return
         }
-
-        // Drop sets the user never performed. `isDone` is set by the checkbox and
-        // by editing any field, so this only catches genuine leftovers — chiefly
-        // template rows that were pre-created and skipped. Checking completion
-        // rather than "reps and weight are 0" is what makes a real bodyweight set
-        // at 0 added load survive.
-        for exercise in workout.exercises {
-            for set in exercise.sets where !set.isDone {
-                context.delete(set)
-            }
-        }
-        for exercise in workout.exercises where exercise.sets.isEmpty {
-            context.delete(exercise)
-        }
-
-        // Stamp the finish time only for sessions logged today. A backdated
-        // session already carries the day the user chose, and overwriting it
-        // here would silently drag every one of them onto today.
-        if Calendar.current.isDateInToday(workout.date) {
-            workout.date = .now
-        }
-        // Promotes the session out of the Home resume banner and into History,
-        // the streak and the heatmap.
-        workout.isFinished = true
-        try? context.save()
+        undo = nil
 
         let records = detectPRs()
         if records.isEmpty {
@@ -421,6 +435,7 @@ struct ActiveSessionView: View {
     }
 
     private func cancelSession() {
+        guard !workout.isFinished else { return }
         context.delete(workout)
         try? context.save()
         Haptics.impact(.medium)

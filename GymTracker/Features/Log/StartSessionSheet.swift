@@ -1,10 +1,10 @@
 import SwiftUI
 import SwiftData
 
-/// Presents `SessionStarter` for a specific day. Reached by long-pressing a
-/// heatmap square on Home — the "I forgot to log Tuesday" path.
+/// Home uses the same picker for a new session today and a backdated heatmap entry.
 struct StartSessionSheet: View {
     @Environment(\.modelContext) private var context
+    @State private var showingCategoryEditor = false
     @Environment(\.dismiss) private var dismiss
 
     let date: Date
@@ -27,7 +27,7 @@ struct StartSessionSheet: View {
                             onPickTemplate: { template in
                                 start(WorkoutFactory.session(from: template, on: date, in: context))
                             },
-                            onCreateCategory: { dismiss() }
+                            onCreateCategory: { showingCategoryEditor = true }
                         )
                     }
                     .padding(20)
@@ -42,6 +42,7 @@ struct StartSessionSheet: View {
                 }
             }
         }
+        .sheet(isPresented: $showingCategoryEditor) { CategoryEditorView() }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.background)

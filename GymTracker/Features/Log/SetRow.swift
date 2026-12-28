@@ -19,17 +19,25 @@ struct SetRow: View {
     @FocusState private var focused: Field?
     enum Field { case reps, weight, minutes, seconds }
 
-    // Weight is edited through a local text mirror rather than a binding that
-    // reformats `set.weight` on every keystroke. Reformatting live strips the
-    // trailing "." while typing (e.g. "62." → "62"), which made fractional
-    // weights like 62.5 impossible to enter. We push parsed text into the model
-    // as the user types and only re-sync the text *from* the model when the
-    // field isn't focused.
-    @State private var weightText: String = ""
+    // Preserve a trailing decimal while typing. Only user input writes back to
+    // the model, so displaying a rounded kg value never changes stored pounds.
+    @State private var weightDraft: String?
+
+    private var weightInput: Binding<String> {
+        Binding(
+            get: { weightDraft ?? weightDisplay },
+            set: { text in
+                guard let pounds = unit.parsePounds(text) else { return }
+                weightDraft = text
+                set.weight = pounds
+                markEdited()
+            }
+        )
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
+            HStack(spacing: 4) {
                 completionToggle
 
                 Text("\(index + 1)")
@@ -49,6 +57,8 @@ struct SetRow: View {
                     Image(systemName: "minus.circle.fill")
                         .font(.system(size: 20))
                         .foregroundStyle(Theme.danger.opacity(0.7))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Delete set \(index + 1)")
@@ -57,14 +67,14 @@ struct SetRow: View {
                 lastTimeHint(lastTime)
             }
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 4)
         .background(
             RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
                 .fill(Theme.surfaceElevated.opacity(set.isDone ? 0.35 : 0.6))
         )
         // Completed sets recede so the next one to do is what stands out.
-        .opacity(set.isDone ? 0.65 : 1)
+        .opacity(set.isDone && focused == nil ? 0.8 : 1)
     }
 
     /// Marks the set performed. Also the trigger for pruning at finish time —
@@ -101,26 +111,13 @@ struct SetRow: View {
             .foregroundStyle(Theme.textTertiary)
             .accessibilityHidden(true)
 
-        numericField(placeholder: loadPlaceholder, value: $weightText,
+        numericField(placeholder: loadPlaceholder, value: weightInput,
                      field: .weight, width: 68, label: loadLabel, isDecimal: true)
-            .onChange(of: weightText) { _, new in
-                set.weight = unit.toPounds(Double(new) ?? 0)
-                // Only a *typed* change counts as performing the set. This fires
-                // for programmatic syncs too — notably `onAppear` populating the
-                // mirror from a pre-filled weight — and marking those done would
-                // silently check off every carried-forward set before the user
-                // touched it.
-                if focused == .weight { markEdited() }
-            }
             .onChange(of: focused) { _, now in
-                // Leaving the weight field: collapse to a clean, formatted value.
-                if now != .weight { weightText = weightDisplay }
+                if now != .weight { weightDraft = nil }
             }
-            .onChange(of: set.weight) { _, _ in
-                // Programmatic changes (e.g. "Use last") while not editing.
-                if focused != .weight { weightText = weightDisplay }
-            }
-            .onAppear { weightText = weightDisplay }
+            .onChange(of: unit) { _, _ in weightDraft = nil }
+            .onDisappear { weightDraft = nil }
 
         Text(unit.symbol)
             .font(.caption)
@@ -132,7 +129,12 @@ struct SetRow: View {
     private var durationFields: some View {
         numericField(placeholder: "0", value: Binding(
             get: { set.seconds == 0 ? "" : String(set.seconds / 60) },
-            set: { set.seconds = (Int($0) ?? 0) * 60 + (set.seconds % 60); markEdited() }
+            set: { text in
+                let minutes = Int(text) ?? 0
+                guard (0...((Int.max - 59) / 60)).contains(minutes) else { return }
+                set.seconds = minutes * 60 + (set.seconds % 60)
+                markEdited()
+            }
         ), field: .minutes, width: 48, label: "Minutes", isDecimal: false)
 
         Text("min")
@@ -170,6 +172,8 @@ struct SetRow: View {
     @ViewBuilder
     private func lastTimeHint(_ prior: Prior) -> some View {
         Button {
+            focused = nil
+            weightDraft = nil
             onUseLast?()
         } label: {
             HStack(spacing: 4) {
@@ -184,7 +188,8 @@ struct SetRow: View {
                 }
             }
             .foregroundStyle(Theme.textTertiary)
-            .padding(.leading, 56)
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(onUseLast == nil)
@@ -219,8 +224,7 @@ struct SetRow: View {
             .foregroundStyle(Theme.textPrimary)
             .minimumScaleFactor(0.7)
             .lineLimit(1)
-            .frame(width: width)
-            .padding(.vertical, 8)
+            .frame(minWidth: 36, idealWidth: width, maxWidth: .infinity, minHeight: 44)
             .background(
                 RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
                     .fill(Theme.surface)

@@ -19,7 +19,7 @@ struct HomeView: View {
         var id: TimeInterval { date.timeIntervalSinceReferenceDate }
     }
 
-    /// A day chosen via the heatmap's long-press, awaiting a category/template.
+    /// Today or a day chosen on the heatmap, awaiting a category or template.
     struct PendingLog: Identifiable {
         let date: Date
         var id: TimeInterval { date.timeIntervalSinceReferenceDate }
@@ -28,6 +28,7 @@ struct HomeView: View {
     @State private var selection: DaySelection?
     @State private var navWorkout: Workout?
     @State private var pendingLog: PendingLog?
+    @State private var startedWorkout: Workout?
     @State private var activeWorkout: Workout?
     @State private var undo: UndoToast?
     @ScaledMetric(relativeTo: .largeTitle) private var streakNumeral: CGFloat = 48
@@ -89,14 +90,16 @@ struct HomeView: View {
             .navigationDestination(item: $activeWorkout) { workout in
                 ActiveSessionView(workout: workout)
             }
-            .sheet(item: $pendingLog) { pending in
+            .sheet(item: $pendingLog, onDismiss: {
+                // Push only after the sheet finishes dismissing, including with Reduce Motion.
+                if let startedWorkout {
+                    activeWorkout = startedWorkout
+                    self.startedWorkout = nil
+                }
+            }) { pending in
                 StartSessionSheet(date: pending.date) { workout in
+                    startedWorkout = workout
                     pendingLog = nil
-                    // Let the sheet finish dismissing before pushing, or the
-                    // navigation is swallowed mid-transition.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        activeWorkout = workout
-                    }
                 }
             }
         }
@@ -155,27 +158,25 @@ struct HomeView: View {
         .padding(.top, 8)
     }
 
-    /// Workouts logged in the last 7 days, for a glanceable "this week" line.
     private var weekSummary: String {
-        let cutoff = today.adding(days: -6)
-        let count = Set(
-            workouts
-                .map { $0.date.startOfDay }
-                .filter { $0 >= cutoff }
-        ).count
-        return count == 0
-            ? "No sessions this week — time to move"
-            : "\(count) \(count == 1 ? "session" : "sessions") this week"
+        let range = today.adding(days: -6)..<today.adding(days: 1)
+        let count = workouts.filter { range.contains($0.date) }.count
+        return "\(count) \(count == 1 ? "session" : "sessions") in the last 7 days"
     }
 
-    /// One slot, two jobs: recover an interrupted session, or start a new one.
-    /// Home previously had no way to begin a workout at all.
     @ViewBuilder
     private var sessionCallToAction: some View {
         if let session = unfinished.first {
             resumeBanner(session)
-        } else if let last = workouts.first {
-            repeatButton(last)
+        } else {
+            VStack(spacing: 12) {
+                PrimaryButton(title: "Start workout", systemImage: "plus") {
+                    pendingLog = PendingLog(date: .now)
+                }
+                if let last = workouts.first {
+                    repeatButton(last)
+                }
+            }
         }
     }
 
@@ -239,7 +240,7 @@ struct HomeView: View {
     private func repeatButton(_ last: Workout) -> some View {
         Button {
             Haptics.impact(.medium)
-            repeatWorkout(last)
+            activeWorkout = WorkoutFactory.repeatSession(last, in: context)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "arrow.triangle.2.circlepath")
@@ -289,26 +290,6 @@ struct HomeView: View {
             // rather than jumping into History as a completed workout.
             snapshot.restore(into: context, isFinished: false)
         }
-    }
-
-    /// Start a fresh session pre-filled with the previous workout's structure —
-    /// same exercises and weights, nothing marked done yet.
-    private func repeatWorkout(_ source: Workout) {
-        let new = Workout(date: .now, isFinished: false, category: source.category)
-        context.insert(new)
-        for ex in source.exercises.sorted(by: { $0.order < $1.order }) {
-            let newEx = Exercise(name: ex.name, order: ex.order, kind: ex.kind, workout: new)
-            context.insert(newEx)
-            new.exercises.append(newEx)
-            for set in ex.sortedSets {
-                let newSet = ExerciseSet(reps: set.reps, weight: set.weight, order: set.order,
-                                         seconds: set.seconds, isDone: false, exercise: newEx)
-                context.insert(newSet)
-                newEx.sets.append(newSet)
-            }
-        }
-        try? context.save()
-        activeWorkout = new
     }
 
     private var heatmapCard: some View {
@@ -376,7 +357,7 @@ struct HomeView: View {
                     EmptyStateView(
                         icon: "dumbbell.fill",
                         title: "No workouts yet",
-                        message: "Head to the Log tab to start your first session."
+                        message: "Your finished workouts will appear here."
                     )
                 }
             } else {

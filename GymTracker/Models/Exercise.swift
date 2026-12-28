@@ -73,3 +73,36 @@ final class Exercise {
         sets.sorted { $0.order < $1.order }
     }
 }
+
+/// Use one point per day, even when two backdated sessions share a timestamp.
+/// Count each workout once, including when an exercise appears twice in it.
+struct ExerciseProgress {
+    struct Point: Identifiable {
+        let date: Date
+        let value: Double
+        var id: Date { date }
+    }
+
+    let points: [Point]
+    let kind: ExerciseKind
+    let sessionCount: Int
+
+    init(entries: [Exercise]) {
+        let logged = entries.filter { $0.workout?.isFinished == true }
+        let latestKind = logged.max {
+            ($0.workout?.date ?? .distantPast) < ($1.workout?.date ?? .distantPast)
+        }?.kind ?? .weighted
+        kind = latestKind
+        var sessions = Set<UUID>()
+        var bestByDay: [Date: Double] = [:]
+        for exercise in logged where exercise.kind == latestKind {
+            guard let workout = exercise.workout else { continue }
+            sessions.insert(workout.id)
+            let day = workout.date.startOfDay
+            bestByDay[day] = max(bestByDay[day] ?? 0, exercise.bestMetric)
+        }
+        sessionCount = sessions.count
+        points = bestByDay.map { Point(date: $0.key, value: $0.value) }
+            .sorted { $0.date < $1.date }
+    }
+}

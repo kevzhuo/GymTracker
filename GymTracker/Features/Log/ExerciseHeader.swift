@@ -23,6 +23,8 @@ struct ExerciseHeader: View {
                 Button(role: .destructive, action: onDelete) {
                     Image(systemName: "trash")
                         .foregroundStyle(Theme.danger.opacity(0.7))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Delete exercise, \(exercise.name)")
@@ -54,6 +56,8 @@ struct ExerciseHeader: View {
                 .foregroundStyle(Theme.textSecondary)
                 .frame(width: 32, height: 32)
                 .background(Circle().fill(Theme.surfaceElevated))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel("Measured by \(exercise.kind.label)")
     }

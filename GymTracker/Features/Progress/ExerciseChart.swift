@@ -2,15 +2,7 @@ import SwiftUI
 import Charts
 
 struct ExerciseChart: View {
-    struct Point: Identifiable {
-        let id = UUID()
-        let date: Date
-        /// Best value that session, in the exercise kind's stored units:
-        /// pounds, reps, or seconds.
-        let value: Double
-    }
-
-    let points: [Point]
+    let points: [ExerciseProgress.Point]
     let accent: Color
     /// Converts a stored value into the number to plot. Supplied by the caller
     /// because only it knows the exercise kind — weights need converting to the

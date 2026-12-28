@@ -34,6 +34,48 @@ enum WorkoutFactory {
         return workout
     }
 
+    /// Both Repeat actions start an independent checklist for today. Link each
+    /// child through the parent only, letting SwiftData maintain the inverse.
+    static func repeatSession(_ source: Workout, in context: ModelContext) -> Workout {
+        let session = Workout(isFinished: false, category: source.category)
+        session.exercises = source.exercises.sorted { $0.order < $1.order }.map { original in
+            let copy = Exercise(name: original.name, order: original.order, kind: original.kind)
+            copy.sets = original.sortedSets.map { set in
+                ExerciseSet(reps: set.reps, weight: set.weight, order: set.order,
+                            seconds: set.seconds, isDone: false)
+            }
+            return copy
+        }
+        context.insert(session)
+        try? context.save()
+        return session
+    }
+
+    /// Checkpoint the draft before pruning so a failed final write can be
+    /// rolled back without losing the sets that were just entered.
+    static func finish(_ workout: Workout, in context: ModelContext) throws {
+        try context.save()
+        for exercise in workout.exercises {
+            if !exercise.sets.contains(where: \.isDone) {
+                context.delete(exercise)
+            } else {
+                for set in exercise.sets where !set.isDone {
+                    context.delete(set)
+                }
+            }
+        }
+        if Calendar.current.isDateInToday(workout.date) {
+            workout.date = .now
+        }
+        workout.isFinished = true
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
     /// A session pre-filled from a template's exercises and target sets.
     ///
     /// Sets are created unperformed (`isDone: false`) so the session reads as a
